@@ -140,6 +140,7 @@ export type TmLearningInput = {
 export type PartyState = {
   localBattleRewards?: import("@/lib/battleRewards").LocalBattleRewardLedger;
   localRewardOutbox?: import("@/lib/shop/combatRewards").LocalTrainerRewardClaim[];
+  pokemonReleaseOutbox?: import("@/lib/shop/combatRewards").PokemonReleaseClaim[];
   pvpLock?: PvpPartyLock | null;
   pvpRevision?: number;
   pvpReceipts?: PvpPartyReceipt[];

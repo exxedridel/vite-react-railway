@@ -6,6 +6,7 @@ import { validLocalBattleRewards } from "@/lib/battleRewards";
 import {
   validLocalRewardOutbox,
   validLocalRewardClaim,
+  validPokemonReleaseOutbox,
 } from "@/lib/shop/combatRewards";
 import {
   validConsumptionAck,
@@ -203,6 +204,8 @@ export function decodeAccountParty(
       party.localRewardOutbox !== undefined &&
       !validLocalRewardOutbox(party.localRewardOutbox)
     )
+      throw new Error();
+    if (party.pokemonReleaseOutbox !== undefined && !validPokemonReleaseOutbox(party.pokemonReleaseOutbox))
       throw new Error();
     if (
       party.localBattleRewards !== undefined &&
@@ -578,6 +581,8 @@ function writeNormalAccountRoot(userId: number, raw: string): void {
         stablePvpJson(incoming.localRewardOutbox)
     )
       return;
+    if (previous.pokemonReleaseOutbox?.length && pvpPartyRevision(previous) === pvpPartyRevision(incoming) &&
+      stablePvpJson(previous.pokemonReleaseOutbox) !== stablePvpJson(incoming.pokemonReleaseOutbox)) return;
   }
   writeLocalValue(key, raw);
 }

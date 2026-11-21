@@ -250,18 +250,28 @@ export async function runOpponentAutoBrowserScenario({
     await evalArgs(playerA, () => document.querySelector(
       'button[aria-label="Buscar oponente"]',
     ).click());
-    await waitArgs(playerA, () => !!document.querySelector('[data-testid="candidate-level-readonly"]'),
+    await waitArgs(playerA, () => !!document.querySelector('#candidate-level'),
       "real UI loads deterministic local PokeAPI candidate");
-    assert.equal(await evalArgs(playerA, () => document.querySelector("#candidate-level")), null,
-      "encounter level cannot be changed manually");
     const initialLevel = await evalArgs(playerA, async () => {
       const [{ store }, { gameBalance }] = await Promise.all([
         import("/src/store/store.ts"), import("/src/lib/gameSettings.ts"),
       ]);
       return gameBalance(store.getState().party.gameSettings).startingLevel;
     });
-    assert.equal((await evalArgs(playerA, () => document.querySelector('[data-testid="candidate-level-readonly"]').textContent)).trim(),
-      `Nivel del encuentro: ${initialLevel}`, "the candidate keeps the configured initial level");
+    assert.equal(await evalArgs(playerA, () => Number(document.querySelector('#candidate-level').value)),
+      initialLevel, "the encounter initially uses the configured starting level");
+    for (const invalid of ["0", "101", "1.5"]) {
+      await field(playerA, "#candidate-level", invalid);
+      assert.equal(await evalArgs(playerA, () => [...document.querySelectorAll("button")]
+        .find((button) => button.textContent.trim() === "Iniciar encuentro").disabled), true,
+      `invalid encounter level ${invalid} cannot start`);
+    }
+    await field(playerA, "#candidate-level", "5");
+    await evalArgs(playerA, () => document.querySelector('button[aria-label="Subir nivel del encuentro"]').click());
+    assert.equal(await evalArgs(playerA, () => Number(document.querySelector('#candidate-level').value)), 6);
+    await evalArgs(playerA, () => document.querySelector('button[aria-label="Bajar nivel del encuentro"]').click());
+    assert.equal(await evalArgs(playerA, () => Number(document.querySelector('#candidate-level').value)), 5,
+      "the candidate level remains selectable before encounter creation");
     if (holdWallet) {
       await evalArgs(playerA, async () => {
         const { transactPvpParty } = await import("/src/store/store.ts");
@@ -314,6 +324,7 @@ export async function runOpponentAutoBrowserScenario({
     const result = await state();
     assert.equal(result.opponent.automation.enabled, expected);
     assert.equal(result.opponent.kind, kind);
+    assert.equal(result.opponent.pokemon.level, 5, "the created wild/trainer encounter preserves the chosen level");
     return result;
   };
   const pp = (p) => p.opponent.moves.reduce((sum, m) => sum + (m.currentPp ?? m.pp), 0);

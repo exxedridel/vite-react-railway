@@ -25,7 +25,7 @@ type Props = {
   capturedPokemon: CapturedPokemon;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onRelease: (pokemon: CapturedPokemon) => void;
+  onRelease: (pokemon: CapturedPokemon) => Promise<void>;
 };
 
 export default function PokemonActionsDialog({
@@ -60,15 +60,29 @@ export default function PokemonActionsDialog({
         party.battleField?.playerSwitchedThisTurn
       ));
   const [confirmingRelease, setConfirmingRelease] = useState(false);
+  const [releasing, setReleasing] = useState(false);
+  const [releaseError, setReleaseError] = useState("");
   const [restoring, setRestoring] = useState(false);
+  const releaseSubmittedRef = useRef(false);
   const cancelReleaseRef = useRef<HTMLButtonElement>(null);
   const { ready, isError, retry } = usePokemonProgression(
     capturedPokemon.pokemon,
   );
   const { pokemon, captureId } = capturedPokemon;
+  const releaseUnavailable =
+    partySize <= 1 ||
+    !shop.connected ||
+    !shop.synced ||
+    shop.busy ||
+    shop.usingItem ||
+    isLocalPartyMutationBlocked(party) ||
+    localBattleActive(party);
 
   useEffect(() => {
-    if (!open) setConfirmingRelease(false);
+    if (!open) {
+      setConfirmingRelease(false);
+      setReleaseError("");
+    }
   }, [open]);
   useEffect(() => {
     if (confirmingRelease) cancelReleaseRef.current?.focus();
@@ -92,11 +106,31 @@ export default function PokemonActionsDialog({
     }
   }
 
+  async function release() {
+    if (releaseSubmittedRef.current || restoring || releaseUnavailable) return;
+    releaseSubmittedRef.current = true;
+    setReleasing(true);
+    setReleaseError("");
+    try {
+      await onRelease(capturedPokemon);
+      onOpenChange(false);
+    } catch (error: unknown) {
+      setReleaseError(
+        error instanceof Error
+          ? error.message
+          : "No se pudo liberar el Pokémon. Tu equipo se conserva.",
+      );
+    } finally {
+      releaseSubmittedRef.current = false;
+      setReleasing(false);
+    }
+  }
+
   return (
     <Dialog
       open={open}
       onOpenChange={(next) => {
-        if (!restoring) onOpenChange(next);
+        if (!restoring && !releasing) onOpenChange(next);
       }}
     >
       <DialogTrigger asChild>
@@ -104,6 +138,7 @@ export default function PokemonActionsDialog({
           type="button"
           variant="outline"
           className="w-full min-w-0 px-1 sm:px-3"
+          disabled={restoring || releasing}
           aria-label={`Acciones de ${pokemon.name}`}
         >
           Acciones
@@ -117,7 +152,7 @@ export default function PokemonActionsDialog({
           </DialogTitle>
           <DialogDescription>
             {confirmingRelease
-              ? "Se perderán sus estadísticas y movimientos guardados. Esta acción no permite elegir otro inicial."
+              ? "Recibirás 150 Pokedollars. Se perderán sus estadísticas y movimientos guardados. Esta acción no permite elegir otro inicial ni se puede deshacer."
               : "Aplica un objeto o administra este Pokémon de tu equipo."}
           </DialogDescription>
         </DialogHeader>
@@ -127,11 +162,26 @@ export default function PokemonActionsDialog({
               ¿Quieres liberar a{" "}
               <span className="font-semibold capitalize">{pokemon.name}</span>?
             </p>
+            {releaseError && (
+              <p role="alert" className="text-sm text-destructive">
+                {releaseError}
+              </p>
+            )}
+            {releaseUnavailable && !releasing && (
+              <p role="status" className="text-sm text-muted-foreground">
+                {partySize <= 1
+                  ? "No puedes liberar al último Pokémon de tu equipo."
+                  : !shop.connected || !shop.synced
+                    ? "Conecta y sincroniza tu cuenta antes de liberar un Pokémon."
+                    : "Termina la batalla o la operación pendiente antes de liberar un Pokémon."}
+              </p>
+            )}
             <DialogFooter className="gap-2">
               <Button
                 ref={cancelReleaseRef}
                 type="button"
                 variant="outline"
+                disabled={releasing}
                 onClick={() => setConfirmingRelease(false)}
               >
                 Cancelar
@@ -139,10 +189,12 @@ export default function PokemonActionsDialog({
               <Button
                 type="button"
                 variant="destructive"
-                disabled={partySize <= 1}
-                onClick={() => onRelease(capturedPokemon)}
+                disabled={restoring || releasing || releaseUnavailable}
+                aria-busy={releasing}
+                data-testid="release-confirm"
+                onClick={() => void release()}
               >
-                Liberar
+                {releasing ? "Liberando…" : "Liberar"}
               </Button>
             </DialogFooter>
           </>
@@ -243,8 +295,12 @@ export default function PokemonActionsDialog({
                 type="button"
                 variant="destructive"
                 className="w-full gap-2"
-                disabled={partySize <= 1 || restoring}
-                onClick={() => setConfirmingRelease(true)}
+                data-testid="release-open"
+                disabled={restoring || releasing || releaseUnavailable}
+                onClick={() => {
+                  setReleaseError("");
+                  setConfirmingRelease(true);
+                }}
               >
                 <LogOut className="h-4 w-4" aria-hidden="true" />
                 Liberar Pokémon
@@ -252,7 +308,13 @@ export default function PokemonActionsDialog({
               <p className="text-xs text-muted-foreground">
                 {partySize <= 1
                   ? "No puedes liberar al último Pokémon de tu equipo."
-                  : "Retira este Pokémon de tu equipo. Requiere confirmación."}
+                  : !shop.connected || !shop.synced
+                    ? "Conecta y sincroniza tu cuenta antes de liberar un Pokémon."
+                    : localBattleActive(party)
+                      ? "Termina la batalla antes de liberar un Pokémon."
+                      : releaseUnavailable
+                        ? "Termina la operación pendiente antes de liberar un Pokémon."
+                        : "Libera este Pokémon y recibe 150 Pokedollars. Requiere confirmación."}
               </p>
             </div>
           </div>

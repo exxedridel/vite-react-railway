@@ -365,6 +365,7 @@ export function importLegacyParty(userId: number): Promise<void> {
               ...hydratePartyMovePp(legacy.party),
               localItemOutbox: current.localItemOutbox,
               localRewardOutbox: current.localRewardOutbox,
+              pokemonReleaseOutbox: current.pokemonReleaseOutbox,
               localItemConflicts: current.localItemConflicts,
               captureSettings:
                 current.captureSettings ?? legacy.party.captureSettings,

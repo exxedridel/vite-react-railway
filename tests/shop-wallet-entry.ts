@@ -11,6 +11,7 @@ import reducer, {
   captureWildOpponent,
   toggleGymBadge,
   setBattleOpponent,
+  removePokemon,
 } from "../src/slices/partySlice";
 import {
   accountStorageKey,
@@ -18,6 +19,7 @@ import {
   encodeAccountParty,
   decodeAccountParty,
   PVP_PARTY_COMMIT,
+  pvpPartyRevision,
   setPvpSyncBlocked,
   setShopSyncBlocked,
   setResetSyncBlocked,
@@ -81,6 +83,7 @@ import {
   queueLocalTrainerReward,
   type CombatReward,
 } from "../src/lib/shop/combatRewards";
+import { acknowledgePokemonReleases, commitPokemonRelease } from "../src/lib/shop/pokemonRelease";
 import { submitLegacyBattleAction } from "../src/lib/legacyBattleAction";
 declare const testStorage: {
   getItem(key: string): string | null;
@@ -3396,6 +3399,120 @@ export async function runAccountStorageTests() {
   passed.push(
     "A confirmed new game clears canonical and legacy badges plus rewarded TMs, and delayed old wallet snapshots cannot restore the gym bundle after reset/reload",
   );
+  await clearAccountStore();
+  const releaseUser = 647;
+  await activateAccountStore(releaseUser);
+  const releaseWallet = (revision = 0, balance = 500, epoch = 9): Wallet => ({
+    ...wallet(releaseUser, revision, balance, { tm: 2 }), rewardEpoch: epoch,
+  });
+  await applyShopWallet(releaseWallet());
+  await transactPvpParty(releaseUser, async (current) => ({ party: {
+    ...current, starterClaimed: true, gameSettings: clone(legacySettings),
+    pokemons: ["release-a", "release-b", "release-c"].map((captureId) => ({ ...clone(legacyTeam[0]), captureId })),
+  }, value: undefined }));
+  const releaseInitial = clone(saved(releaseUser));
+  await assert.rejects(commitPokemonRelease(releaseUser, "release-b", () => false), /servidor/);
+  await assert.rejects(commitPokemonRelease(releaseUser, "missing", () => true), /Party/);
+  await assert.rejects(commitPokemonRelease(releaseUser, "wrong/id", () => true), /válido/);
+  setShopSyncBlocked(true);
+  await assert.rejects(commitPokemonRelease(releaseUser, "release-b", () => true), /operación/);
+  setShopSyncBlocked(false);
+  assert.deepEqual(saved(releaseUser), releaseInitial);
+  const releaseOpponent = { kind: "trainer" as const, encounterId: "release-blocked-local", pokemon: clone(legacyTeam[0].pokemon),
+    moves: clone(legacyTeam[0].moves), statuses: [], stages: neutralBattleStages() };
+  releaseOpponent.pokemon.stats.find((stat) => stat.name === "hp")!.value = 1;
+  for (const extra of [
+    { opponent: releaseOpponent },
+    { pvpLock: { version: 1, battleId: "release-blocked-pvp", userId: releaseUser, clientId: "release-client", phase: "held", lockedAt: "test" } },
+    { shopLock: { userId: releaseUser, clientId: "release-client", requestId: "release-blocked-shop" } },
+    { resetLock: { userId: releaseUser, clientId: "release-client", requestId: "release-blocked-reset", expectedWalletRevision: 0, starterItemsVersion: 1 } },
+  ]) {
+    await transactPvpParty(releaseUser, async (current) => ({ party: { ...releaseInitial, ...extra,
+      pvpRevision: pvpPartyRevision(current) + 1 } as typeof current, value: undefined }));
+    const blockedRelease = clone(saved(releaseUser));
+    await assert.rejects(commitPokemonRelease(releaseUser, "release-b", () => true), /batalla|operación/);
+    assert.deepEqual(saved(releaseUser), blockedRelease);
+  }
+  await transactPvpParty(releaseUser, async (current) => ({ party: { ...releaseInitial, pvpRevision: pvpPartyRevision(current) + 1 }, value: undefined }));
+  const releaseBeforeWrite = clone(saved(releaseUser));
+  let visibleUnsavedRelease = 0;
+  const unsubscribeRelease = store.subscribe(() => { if (store.getState().party.pokemonReleaseOutbox?.length) visibleUnsavedRelease++; });
+  testStorage.failWritesFor.add(accountStorageKey(releaseUser));
+  await assert.rejects(commitPokemonRelease(releaseUser, "release-b", () => true), /guardar/);
+  testStorage.failWritesFor.clear();
+  assert.deepEqual(saved(releaseUser), releaseBeforeWrite);
+  assert.deepEqual(store.getState().party, releaseBeforeWrite);
+  assert.equal(visibleUnsavedRelease, 0, "a background worker cannot see an unsaved removal or claim");
+  unsubscribeRelease();
+  await commitPokemonRelease(releaseUser, "release-b", () => true);
+  const releasedPokemon = clone(saved(releaseUser));
+  assert.deepEqual(releasedPokemon.pokemons.map((capture: { captureId: string }) => capture.captureId), ["release-a", "release-c"]);
+  assert.deepEqual(releasedPokemon.pokemonReleaseOutbox, [{ captureId: "release-b", epoch: 9 }]);
+  assert.deepEqual(releasedPokemon.bag, releaseBeforeWrite.bag, "release money is never credited optimistically");
+  assert.equal(isLocalPartyMutationBlocked(store.getState().party), false, "a pending release reward never gates gameplay");
+  await commitPokemonRelease(releaseUser, "release-b", () => true);
+  assert.deepEqual(saved(releaseUser), releasedPokemon, "a repeated release cannot remove or queue twice");
+  const staleReleaseSave = clone(releasedPokemon);
+  delete staleReleaseSave.pokemonReleaseOutbox;
+  await accountStorage.setItem("persist:root", encodeAccountParty(staleReleaseSave));
+  assert.deepEqual(saved(releaseUser), releasedPokemon, "an equal-revision stale tab cannot erase the durable release claim");
+  await clearAccountStore();
+  await activateAccountStore(releaseUser);
+  assert.deepEqual(saved(releaseUser), releasedPokemon);
+  passed.push("Pokemon release checks capability, capture identity, battles and operations before atomically saving removal plus claim; quota failures publish neither, and retry/reload preserve one pending 150-Pokedollar reward without blocking gameplay");
+  const releaseReceipt: CombatReward = { rewardId: "release:9:release-b", userId: releaseUser, source: "pokemon-release",
+    captureId: "release-b", epoch: 9, amount: 150, walletRevision: 1, status: "credited" };
+  await applyShopWallet(releaseWallet(1, 650));
+  assert.equal(saved(releaseUser).pokemonReleaseOutbox.length, 1, "a credited wallet is not the matching terminal release receipt");
+  for (const wrong of [{ ...releaseReceipt, userId: 648 }, { ...releaseReceipt, epoch: 10, rewardId: "release:10:release-b" },
+    { ...releaseReceipt, captureId: "release-c", rewardId: "release:9:release-c" }, { ...releaseReceipt, amount: 151 }])
+    assert.deepEqual(await acknowledgePokemonReleases(releaseUser, [wrong], releaseWallet(1, 650)), []);
+  const releaseBeforeAck = clone(saved(releaseUser));
+  testStorage.failWritesFor.add(accountStorageKey(releaseUser));
+  await assert.rejects(acknowledgePokemonReleases(releaseUser, [releaseReceipt], releaseWallet(1, 650)), /guardar/);
+  testStorage.failWritesFor.clear();
+  assert.deepEqual(saved(releaseUser), releaseBeforeAck);
+  assert.deepEqual(await acknowledgePokemonReleases(releaseUser, [releaseReceipt], releaseWallet(1, 650)), [releaseReceipt]);
+  const releaseAcknowledged = clone(saved(releaseUser));
+  assert.equal(releaseAcknowledged.pokemonReleaseOutbox.length, 0);
+  assert.equal(releaseAcknowledged.bag.money, 650);
+  assert.deepEqual(await acknowledgePokemonReleases(releaseUser, [releaseReceipt], releaseWallet(1, 650)), []);
+  await applyShopWallet(releaseWallet());
+  assert.deepEqual(saved(releaseUser), releaseAcknowledged);
+  store.dispatch(removePokemon("release-c"));
+  await persistor.flush();
+  assert.equal(saved(releaseUser).pokemons.length, 1);
+  assert.equal(saved(releaseUser).bag.money, 650);
+  assert.equal(saved(releaseUser).pokemonReleaseOutbox.length, 0, "compatibility raw removal never invents a release reward");
+  await assert.rejects(commitPokemonRelease(releaseUser, "release-a", () => true), /último/);
+  passed.push("Only an exact authenticated release receipt clears its checked outbox; wrong identity, quota failure, wallet-only updates and replay cannot lose a claim or duplicate money, while raw removal and the last Pokemon grant nothing");
+  await transactPvpParty(releaseUser, async (current) => ({ party: { ...current,
+    pokemons: ["release-d", "release-e", "release-f"].map((captureId) => ({ ...clone(legacyTeam[0]), captureId })),
+    pvpRevision: pvpPartyRevision(current) + 1 }, value: undefined }));
+  await commitPokemonRelease(releaseUser, "release-e", () => true);
+  await applyShopWallet(releaseWallet(2, 500, 10));
+  const staleReleaseReceipt: CombatReward = { ...releaseReceipt, rewardId: "release:9:release-e", captureId: "release-e",
+    amount: 0, status: "rejected", reason: "STALE_GAME", walletRevision: 2 };
+  assert.deepEqual(await acknowledgePokemonReleases(releaseUser, [staleReleaseReceipt], releaseWallet(2, 500, 10)), [staleReleaseReceipt]);
+  assert.equal(saved(releaseUser).bag.money, 500);
+  assert.equal(saved(releaseUser).pokemonReleaseOutbox.length, 0);
+  await commitPokemonRelease(releaseUser, "release-f", () => true);
+  assert.deepEqual(saved(releaseUser).pokemonReleaseOutbox, [{ captureId: "release-f", epoch: 10 }]);
+  await prepareGameReset(releaseUser, "release-client", "reset-after-release", 2);
+  const releaseResetWallet: Wallet = { ...wallet(releaseUser, 3, 500, { "poke-ball": 6 }), rewardEpoch: 11 };
+  const releaseReset: GameReset = { starterItemsVersion: 1, requestId: "reset-after-release", userId: releaseUser,
+    clientId: "release-client", walletRevision: 3, status: "pending" };
+  await applyGameReset(releaseResetWallet, releaseReset, "release-client");
+  await applyGameReset(releaseResetWallet, { ...releaseReset, status: "applied" }, "release-client");
+  assert.equal(saved(releaseUser).pokemonReleaseOutbox?.length ?? 0, 0);
+  const releaseAfterReset = clone(saved(releaseUser));
+  await acknowledgePokemonReleases(releaseUser, [{ ...staleReleaseReceipt, rewardId: "release:10:release-f", captureId: "release-f", epoch: 10, walletRevision: 3 }], releaseResetWallet);
+  await applyShopWallet(releaseWallet(1, 650));
+  assert.deepEqual(saved(releaseUser), releaseAfterReset);
+  await clearAccountStore();
+  await activateAccountStore(releaseUser);
+  assert.deepEqual(saved(releaseUser), releaseAfterReset);
+  passed.push("A stale-game release rejection settles without money, and confirmed new-game reset discards old release claims while preserving 500 Pokedollars and six Pokeballs against delayed receipts, wallet snapshots and reload");
   await clearAccountStore();
   persistor.pause();
   await persistor.flush();

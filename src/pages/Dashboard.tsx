@@ -12,8 +12,8 @@ import PokemonTypeBadges from "@/components/pokemon/PokemonTypeBadges";
 import PokemonConditionBadges from "@/components/pokemon/PokemonConditionBadges";
 import FloatingOpponent from "@/components/pokemon/FloatingOpponent";
 import { useAppContext } from "@/context/AppContext";
-import { useAppDispatch, useAppSelector } from "@/store/hooks";
-import { removePokemon } from "@/slices/partySlice";
+import { useShopContext } from "@/context/ShopContext";
+import { useAppSelector } from "@/store/hooks";
 import type { CapturedPokemon } from "@/types/pokemon";
 
 const CRY_BASE =
@@ -21,7 +21,7 @@ const CRY_BASE =
 
 const Dashboard = () => {
   const { setPokemonDialogOpen, pokemonDialogOpen } = useAppContext();
-  const dispatch = useAppDispatch();
+  const shop = useShopContext();
   const party = useAppSelector((state) => state.party.pokemons);
   const activeBattleCaptureId = useAppSelector((state) => {
     const opponent = state.party.opponent;
@@ -85,16 +85,19 @@ const Dashboard = () => {
     stopPokemonCry();
     setBattleCaptureId(null);
   };
-  const handleConfirmRemove = (pokemonToRemove: CapturedPokemon) => {
+  const handleConfirmRemove = async (pokemonToRemove: CapturedPokemon) => {
     if (store.getState().party.pokemons.length <= 1) {
-      toast.error(
+      throw new Error(
         "No puedes quedarte sin ningún Pokémon. Agrega otro antes de liberar este.",
       );
-      return;
     }
+    await shop.releasePokemon(pokemonToRemove.captureId);
     if (battleCaptureId === pokemonToRemove.captureId) handleCloseBattle();
-    dispatch(removePokemon(pokemonToRemove.captureId));
     setActionsCaptureId(null);
+    toast.success("Pokémon liberado.", {
+      description:
+        "Recibirás 150 Pokedollars. El saldo se actualizará automáticamente.",
+    });
     const nextPokemon = store.getState().party.pokemons[0];
     if (nextPokemon)
       requestAnimationFrame(() =>

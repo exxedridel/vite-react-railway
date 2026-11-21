@@ -19,6 +19,7 @@ import { runBattleRewardsBrowserScenario } from "./battle-rewards-browser-scenar
 import { runCaptureThrowBrowserScenario } from "./capture-throw-browser-scenarios.mjs";
 import { runTrainerPenaltiesBrowserScenario } from "./trainer-penalties-browser-scenarios.mjs";
 import { runNewItemsBrowserScenario } from "./new-items-browser-scenarios.mjs";
+import { runPokemonReleaseBrowserScenario } from "./pokemon-release-browser-scenarios.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const nestRoot = resolve(root, "../nest-mongo-pokedex");
@@ -859,7 +860,12 @@ try {
   const admin = await openAccount(ADMIN_EMAIL, frontendUrl);
   const playerA = await openAccount(PLAYER_EMAIL, frontendUrl);
   const playerB = await openAccount(OTHER_EMAIL, frontendUrl);
-  if (process.argv.includes("--new-items-only")) {
+  if (process.argv.includes("--release-only")) {
+    await runPokemonReleaseBrowserScenario({
+      admin, playerA, cdp, evalArgs, waitArgs, clickButton, seedPvpTeam,
+      shopRepository, shopService: app.get(ShopService), shopGateway: app.get(ShopGateway),
+    });
+  } else if (process.argv.includes("--new-items-only")) {
     await runNewItemsBrowserScenario({
       admin, playerA, cdp, evalArgs, waitArgs, field, clickButton,
       seedPvpTeam, shopRepository, shopService: app.get(ShopService),

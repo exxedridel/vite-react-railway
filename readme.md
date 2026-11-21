@@ -4,7 +4,7 @@ Frontend del juego con React, TypeScript y Vite. `mysql-restapi` autentica y
 administra usuarios; `nest-mongo-pokedex` comunica jugadores y conserva las
 batallas PvP, las carteras y los recibos del Poké Mart. El motor de combate se
 ejecuta en el panel administrador y, para encuentros individuales, en el frontend
-del jugador. Versión de la aplicación: **2.22.0**.
+del jugador. Versión de la aplicación: **2.23.0**.
 
 ## Recompensas automáticas de combate
 
@@ -21,10 +21,12 @@ Los nuevos eventos guardan `levelRuleVersion:2`. Los eventos anteriores sin esa
 marca conservan sus recompensas originales: no se recalculan niveles ya ganados
 ni se modifican hashes o resultados pendientes al recuperar una partida.
 
-Los controles manuales para subir/bajar el nivel del Pokémon, del oponente y
-del encuentro en preparación quedaron comentados; los niveles siguen visibles
-como información. Se mantiene la configuración del nivel inicial al crear la
-partida. Rare Candy conserva su uso fuera de combate para subir un nivel.
+Los controles manuales para subir/bajar el nivel del Pokémon propio y del
+oponente ya activo siguen comentados; sus niveles se muestran como información.
+Al preparar un encuentro sí se puede elegir el nivel del rival entre 1 y 100,
+mediante el campo numérico o sus botones. El nivel elegido recalcula sus
+estadísticas antes de iniciar. Rare Candy conserva su uso fuera de combate
+para subir un nivel.
 
 Las victorias contra entrenadores individuales dan200/300/400/500/600Pokedollars
 en casillas rosa/verde/azul/amarilla/roja. Se elige y conserva el color al crear
@@ -63,10 +65,28 @@ y descarta reclamaciones de partidas anteriores. Ver reglas, compatibilidad y
 validación en [BATTLE_REWARDS_PROTOCOL.md](../BATTLE_REWARDS_PROTOCOL.md).
 
 La regla de niveles 2.21 requiere Nest antes de React y recargar ambos
-frontends a 2.22.0. Sin variables nuevas,
+frontends a 2.23.0. Sin variables nuevas,
 cambios MySQL, seed ni borrar partidas. `npm run test:rewards` comprueba niveles,
 dinero y guardado; `npm run test:rewards:browser` valida premios y JcJ en Chrome
 local, y `npm run test:penalties:browser` comprueba derrotas, rendición y reconexión.
+
+## Liberar Pokémon
+
+Desde 2.23.0, **Acciones → Liberar Pokémon** entrega **150 Pokedollars** por
+Pokémon liberado. Requiere conexión sincronizada, fuera de combate y sin otra
+operación pendiente; se mantiene la prohibición de liberar el último Pokémon.
+El diálogo explica el premio y permite cancelar. La eliminación y el intento
+de cobro se guardan juntos antes de pedir el crédito central; un fallo de
+almacenamiento conserva el Pokémon y no genera dinero. El pago se confirma
+en segundo plano sin cubrir la pantalla y actualiza también al administrador.
+
+La identidad de captura y la generación de partida evitan pagar otra vez por
+doble clic, recarga, respuesta perdida o dos dispositivos con la misma captura.
+Reiniciar descarta los intentos anteriores; Nest rechaza reclamaciones de una
+partida anterior. El reinicio y otras eliminaciones internas no pagan por sí
+solos. Se exige la capacidad del servidor antes de liberar; actualizar React
+sin Nest no elimina el Pokémon. Ver [SHOP_PROTOCOL.md](../SHOP_PROTOCOL.md).
+`npm run test:release:browser` comprueba el flujo en Chrome.
 
 ## Desarrollo y comprobaciones
 

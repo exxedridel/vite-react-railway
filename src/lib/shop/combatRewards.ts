@@ -27,7 +27,9 @@ export type LocalTrainerRewardClaim = {
   /** Explicit opt-in for a loss; absent on historical victory claims. */
   penaltyVersion?: 1;
 };
+export type PokemonReleaseClaim = { captureId: string; epoch: number };
 export type CombatReward = {
+  captureId?: string;
   penaltyVersion?: 1;
   nominalAmount?: number;
   balanceBefore?: number;
@@ -37,7 +39,7 @@ export type CombatReward = {
   items?: { tm: 1 } | { "great-ball": 1 };
   rewardId: string;
   userId: number;
-  source: "local-trainer" | "admin-trainer";
+  source: "local-trainer" | "admin-trainer" | "pokemon-release";
   encounterId?: string;
   battleId?: string;
   epoch: number;
@@ -95,6 +97,24 @@ const integer = (value: unknown): value is number =>
 const color = (value: unknown): value is CatchTierColor =>
   typeof value === "string" &&
   Object.prototype.hasOwnProperty.call(TRAINER_REWARD_AMOUNTS, value);
+export function validPokemonReleaseClaim(value: unknown): value is PokemonReleaseClaim {
+  return record(value) && id(value.captureId) && integer(value.epoch);
+}
+export function validPokemonReleaseOutbox(value: unknown): value is PokemonReleaseClaim[] {
+  if (!Array.isArray(value) || value.length > 8192) return false;
+  const seen = new Set<string>();
+  return value.every((claim) => {
+    if (!validPokemonReleaseClaim(claim)) return false;
+    const key = `${claim.epoch}:${claim.captureId}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+export function matchingPokemonReleaseReward(claim: PokemonReleaseClaim, reward: CombatReward, userId: number): boolean {
+  return validCombatReward(reward) && reward.source === "pokemon-release" && reward.userId === userId &&
+    reward.captureId === claim.captureId && reward.epoch === claim.epoch;
+}
 export function validLocalRewardClaim(
   value: unknown,
 ): value is LocalTrainerRewardClaim {
@@ -122,7 +142,7 @@ export function validCombatReward(value: unknown): value is CombatReward {
   if (
     !record(value) ||
     typeof value.rewardId !== "string" ||
-    value.rewardId.length > 134 ||
+    value.rewardId.length > (value.source === "pokemon-release" ? 180 : 134) ||
     !integer(value.userId) ||
     value.userId < 1 ||
     !integer(value.epoch) ||
@@ -134,6 +154,16 @@ export function validCombatReward(value: unknown): value is CombatReward {
       : value.reason !== undefined)
   )
     return false;
+  if (value.source === "pokemon-release")
+    return (
+      id(value.captureId) &&
+      value.rewardId === `release:${value.epoch}:${value.captureId}` &&
+      (value.status === "credited" ? value.amount === 150 : value.status === "rejected") &&
+      value.encounterId === undefined && value.battleId === undefined && value.color === undefined && value.presetId === undefined &&
+      value.penaltyVersion === undefined && value.nominalAmount === undefined && value.balanceBefore === undefined &&
+      value.balanceAfter === undefined && value.rewardBundleVersion === undefined && value.badgeId === undefined && value.items === undefined
+    );
+  if (value.captureId !== undefined) return false;
   if (value.penaltyVersion !== undefined && value.penaltyVersion !== 1)
     return false;
   if (value.penaltyVersion === 1) {

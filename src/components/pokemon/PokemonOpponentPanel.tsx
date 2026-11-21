@@ -24,8 +24,12 @@ import { isLocalPartyMutationBlocked } from "@/store/accountStorage";
 import { canChooseStarter } from "@/lib/starterPokemon";
 import { generateWildEncounter } from "@/lib/wildEncounter";
 import PokemonTypeBadges from "./PokemonTypeBadges";
-import { createLeveledPokemon, STAT_NAMES } from "@/lib/pokemonStats";
-// Manual level controls are kept below for reference: import { changeLevel, isLeveled } from "@/lib/pokemonStats";
+import {
+  changeLevel,
+  createLeveledPokemon,
+  isLeveled,
+  STAT_NAMES,
+} from "@/lib/pokemonStats";
 import {
   useEffect,
   useRef,
@@ -34,8 +38,7 @@ import {
   type FormEvent,
   type SetStateAction,
 } from "react";
-import { Loader2, Search, Swords, X } from "lucide-react";
-// Manual level controls are kept below for reference: import { Minus, Plus } from "lucide-react";
+import { Loader2, Minus, Plus, Search, Swords, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -836,13 +839,6 @@ export default function PokemonOpponentPanel({
                   {tierForSpecies(captureSpecies(candidate.id)!).targetD20}
                 </p>
               )}
-              <p
-                data-testid="candidate-level-readonly"
-                className="text-sm font-medium tabular-nums"
-              >
-                Nivel del encuentro: {candidate.level ?? balance.startingLevel}
-              </p>
-              {/* Manual encounter level controls are hidden.
               <div className="space-y-2">
                 <label
                   htmlFor="candidate-level"
@@ -915,8 +911,6 @@ export default function PokemonOpponentPanel({
                   </p>
                 )}
               </div>
-              */}
-
               <dl className="grid grid-cols-2 gap-2 text-xs">
                 {candidate.stats.map((stat) => (
                   <div

@@ -1,5 +1,16 @@
 # Contexto de la trilogia Pokemon
 
+Etapa vigente2026-11-21 React2.23/Nest: restaurado nivelcandidato1–100/+− antes
+crearencuentro; propio/oponenteactivo readonly. Dashboard usa shop.releasePokemon
+async,150PD/cancel/errores/dobleclick, noúltimo/fuerabatalla/locks/conectado+cap1.
+Checkedremove+pokemonReleaseOutbox antesBG, sinGate/saldooptimista; reciboexacto
+captureId/epoch/user/revisiónconfirma, resetdescarta/importpreservaqueue. Validators
+puroscombatRewards(nocicloaccountStorage/store); rawremove/resetnopremian.
+5release53wallet7cuentas11Party/TS/build/audit178 PASS; Nest298Shop86PvP/build; ChromeRelease4/Auto3
+PASSsinJSerrors/cleanupinclniveles0/101/1.5,+/−,stats/fault/reload/150once/reset.
+Ver Punto/SHOP_PROTOCOL. Nest→React2.23sinvars/MySQL/seed/reset/borrados/commit/
+push/deploy; producción no verificada.
+
 Etapa vigente 2026-11-21 React2.22/Nest: nuevoreset500PD+6poke-ball/resto0.
 prepare lock starterItemsVersion1, payload/cancelcondicional, receipt/wallet
 matching exactos antescheckedwrite/ACK. Oldsinmarca500/{}sinoptin/regrant/hash

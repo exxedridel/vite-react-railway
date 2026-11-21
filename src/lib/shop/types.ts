@@ -230,6 +230,7 @@ export type GiftPrepare = {
   quantity: number;
 };
 export type ShopState = {
+  releaseRewardsVersion?: 1;
   resetStarterItemsVersion?: 1;
   rewards?: import("./combatRewards").CombatReward[];
   centerPreview?: CenterPreview;
