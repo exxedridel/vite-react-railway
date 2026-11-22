@@ -1,5 +1,15 @@
 # Contexto de la trilogia Pokemon
 
+Corrección vigente2026-11-21 React2.23.1/Nest: liberar=level×10; helperpuro
+getPokemonReleaseAmount1..100, latestParty.level congeladoencheckedremove,
+claim/receipt.leveloptional. Promise<number>nominaltoast/UIpreviewdinámico.
+Cap2nuevaeliminación; workeroldpendingcap1/sinlevel150sinupgrade/hashrewrite.
+Matchingprimerrecibo user/epoch/capture aceptaniveldistinto/old150sinloop ni
+secondpay. React7puro15dinero55wallet/TS/build/audit178 yChromeRelease4 PASSsinJSerrors/cleanup;
+Nest307Shop86PvP/build.20→200/100→1000/reload/doubleclick/quotafault/resetSTALE0.
+Ver Punto/SHOP_PROTOCOL. Nest→React2.23.1sinvars/MySQL/seed/reset/borrados/
+commit/push/deploy; producción no verificada.
+
 Etapa vigente2026-11-21 React2.23/Nest: restaurado nivelcandidato1–100/+− antes
 crearencuentro; propio/oponenteactivo readonly. Dashboard usa shop.releasePokemon
 async,150PD/cancel/errores/dobleclick, noúltimo/fuerabatalla/locks/conectado+cap1.

@@ -27,9 +27,11 @@ export type LocalTrainerRewardClaim = {
   /** Explicit opt-in for a loss; absent on historical victory claims. */
   penaltyVersion?: 1;
 };
-export type PokemonReleaseClaim = { captureId: string; epoch: number };
+/** Missing level keeps the original fixed 150 reward on saved claims. */
+export type PokemonReleaseClaim = { captureId: string; epoch: number; level?: number };
 export type CombatReward = {
   captureId?: string;
+  level?: number;
   penaltyVersion?: 1;
   nominalAmount?: number;
   balanceBefore?: number;
@@ -97,8 +99,12 @@ const integer = (value: unknown): value is number =>
 const color = (value: unknown): value is CatchTierColor =>
   typeof value === "string" &&
   Object.prototype.hasOwnProperty.call(TRAINER_REWARD_AMOUNTS, value);
+export function getPokemonReleaseAmount(level: unknown): number | undefined {
+  return Number.isSafeInteger(level) && Number(level) >= 1 && Number(level) <= 100 ? Number(level) * 10 : undefined;
+}
 export function validPokemonReleaseClaim(value: unknown): value is PokemonReleaseClaim {
-  return record(value) && id(value.captureId) && integer(value.epoch);
+  return record(value) && id(value.captureId) && integer(value.epoch) &&
+    (value.level === undefined || getPokemonReleaseAmount(value.level) !== undefined);
 }
 export function validPokemonReleaseOutbox(value: unknown): value is PokemonReleaseClaim[] {
   if (!Array.isArray(value) || value.length > 8192) return false;
@@ -158,12 +164,13 @@ export function validCombatReward(value: unknown): value is CombatReward {
     return (
       id(value.captureId) &&
       value.rewardId === `release:${value.epoch}:${value.captureId}` &&
-      (value.status === "credited" ? value.amount === 150 : value.status === "rejected") &&
+      (value.level === undefined || getPokemonReleaseAmount(value.level) !== undefined) &&
+      (value.status === "credited" ? value.amount === (value.level === undefined ? 150 : getPokemonReleaseAmount(value.level)) : value.status === "rejected") &&
       value.encounterId === undefined && value.battleId === undefined && value.color === undefined && value.presetId === undefined &&
       value.penaltyVersion === undefined && value.nominalAmount === undefined && value.balanceBefore === undefined &&
       value.balanceAfter === undefined && value.rewardBundleVersion === undefined && value.badgeId === undefined && value.items === undefined
     );
-  if (value.captureId !== undefined) return false;
+  if (value.captureId !== undefined || value.level !== undefined) return false;
   if (value.penaltyVersion !== undefined && value.penaltyVersion !== 1)
     return false;
   if (value.penaltyVersion === 1) {

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { matchingPokemonReleaseReward, validCombatReward, validPokemonReleaseClaim, validPokemonReleaseOutbox, type CombatReward } from "../src/lib/shop/combatRewards";
+import { getPokemonReleaseAmount, matchingPokemonReleaseReward, validCombatReward, validPokemonReleaseClaim, validPokemonReleaseOutbox, type CombatReward } from "../src/lib/shop/combatRewards";
 
 const claim = { captureId: "captured-pokemon", epoch: 4 };
 const receipt: CombatReward = {
@@ -15,13 +15,40 @@ test("release claims bind the exact capture and game epoch and reject duplicate 
   assert.equal(validPokemonReleaseOutbox([claim, claim]), false);
   assert.equal(validPokemonReleaseOutbox(null), false);
 });
-test("release receipts accept only the fixed 150 credit or a terminal zero stale-game rejection", () => {
+test("legacy release receipts preserve the fixed 150 credit or a terminal zero stale-game rejection", () => {
   assert(validCombatReward(receipt));
   assert(validCombatReward({ ...receipt, status: "rejected", amount: 0, reason: "STALE_GAME" }));
   for (const amount of [0, 149, 151]) assert.equal(validCombatReward({ ...receipt, amount }), false);
   assert.equal(validCombatReward({ ...receipt, status: "debited" }), false);
   assert.equal(validCombatReward({ ...receipt, status: "rejected", amount: 150, reason: "STALE_GAME" }), false);
   assert.equal(validCombatReward({ ...receipt, status: "rejected", amount: 0 }), false);
+});
+test("new releases pay level times ten with exact integer limits and do not reinterpret old 150 receipts", () => {
+  for (const level of [1, 5, 20, 100]) {
+    const amount = level * 10;
+    assert.equal(getPokemonReleaseAmount(level), amount);
+    assert(validPokemonReleaseClaim({ ...claim, level }));
+    assert(validCombatReward({ ...receipt, level, amount }));
+    assert(validCombatReward({ ...receipt, level, amount: 0, status: "rejected", reason: "STALE_GAME" }));
+    assert.equal(validCombatReward({ ...receipt, level, amount: amount + 1 }), false);
+  }
+  for (const level of [0, 101, -1, 1.5, null, "20", Number.NaN, Number.POSITIVE_INFINITY]) {
+    assert.equal(getPokemonReleaseAmount(level), undefined);
+    assert.equal(validPokemonReleaseClaim({ ...claim, level }), false);
+    assert.equal(validCombatReward({ ...receipt, level }), false);
+  }
+  assert.equal(getPokemonReleaseAmount(undefined), undefined, "a missing new Pokemon level never silently falls back to legacy pricing");
+  assert(validPokemonReleaseClaim(claim));
+  assert(validCombatReward(receipt));
+  assert.equal(validCombatReward({ ...receipt, amount: 200 }), false, "an unmarked historical receipt still pays exactly 150");
+});
+test("the first canonical receipt settles new, legacy and differently leveled claims for the same identity", () => {
+  const newClaim = { ...claim, level: 20 };
+  assert(matchingPokemonReleaseReward(newClaim, receipt, 7), "an earlier legacy150 wins over a new200 claim");
+  assert(matchingPokemonReleaseReward(newClaim, { ...receipt, level: 10, amount: 100 }, 7));
+  assert(matchingPokemonReleaseReward(claim, { ...receipt, level: 20, amount: 200 }, 7), "an earlier new receipt also settles an old claim");
+  assert.equal(matchingPokemonReleaseReward(newClaim, { ...receipt, level: 10, amount: 200 }, 7), false, "a canonical receipt must validate its own frozen level");
+  assert.equal(validPokemonReleaseOutbox([newClaim, claim]), false, "levels cannot create a second identity for the same capture and epoch");
 });
 test("a release receipt cannot carry another reward identity, an item bundle or a client-selected amount", () => {
   for (const fields of [{ rewardId: "release:5:captured-pokemon" }, { captureId: "other" }, { encounterId: "battle" },

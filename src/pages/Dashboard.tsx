@@ -91,12 +91,12 @@ const Dashboard = () => {
         "No puedes quedarte sin ningún Pokémon. Agrega otro antes de liberar este.",
       );
     }
-    await shop.releasePokemon(pokemonToRemove.captureId);
+    const releaseAmount = await shop.releasePokemon(pokemonToRemove.captureId);
     if (battleCaptureId === pokemonToRemove.captureId) handleCloseBattle();
     setActionsCaptureId(null);
     toast.success("Pokémon liberado.", {
       description:
-        "Recibirás 150 Pokedollars. El saldo se actualizará automáticamente.",
+        `Recibirás ${releaseAmount} Pokedollars. El saldo se actualizará automáticamente.`,
     });
     const nextPokemon = store.getState().party.pokemons[0];
     if (nextPokemon)

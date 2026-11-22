@@ -139,7 +139,7 @@ type ShopContextValue = {
   dismissLocalItemConflicts: () => Promise<void>;
   sync: () => Promise<void>;
   restartGame: () => Promise<void>;
-  releasePokemon: (captureId: string) => Promise<void>;
+  releasePokemon: (captureId: string) => Promise<number>;
   useFullRestore: (captureId: string) => Promise<void>;
   useRareCandy: (captureId: string) => Promise<void>;
   throwBall: (
@@ -217,7 +217,7 @@ function validState(value: unknown): value is ShopState {
   const state = value as ShopState;
   return (
     (state.resetStarterItemsVersion === undefined || state.resetStarterItemsVersion === 1) &&
-    (state.releaseRewardsVersion === undefined || state.releaseRewardsVersion === 1) &&
+    (state.releaseRewardsVersion === undefined || state.releaseRewardsVersion === 1 || state.releaseRewardsVersion === 2) &&
     (!state.centerPreview || validCenterPreview(state.centerPreview)) &&
     (!state.centerHeal || validCenterHeal(state.centerHeal)) &&
     (!state.centerHeals ||
@@ -319,7 +319,7 @@ export default function ShopProvider({
     throw new Error("Inicia sesión para reiniciar la partida.");
   });
   const restartGame = useCallback(() => restartRef.current(), []);
-  const releasePokemonRef = useRef<(captureId: string) => Promise<void>>(async () => {
+  const releasePokemonRef = useRef<(captureId: string) => Promise<number>>(async () => {
     throw new Error("Inicia sesión para liberar un Pokémon.");
   });
   const releasePokemon = useCallback((captureId: string) => releasePokemonRef.current(captureId), []);
@@ -559,7 +559,7 @@ export default function ShopProvider({
     const centerAcknowledgements = new Set<string>();
     let latestResets: GameReset[] = [];
     let resetStarterItemsVersion: 1 | undefined;
-    let releaseRewardsVersion: 1 | undefined;
+    let releaseRewardsVersion: 1 | 2 | undefined;
     let resetRecovery: Promise<void> | null = null;
     let resetStarting = false;
     let latestUses: ItemUse[] = [];
@@ -1111,7 +1111,8 @@ export default function ShopProvider({
         return Promise.resolve();
       }
       if (next.resetStarterItemsVersion === 1) resetStarterItemsVersion = 1;
-      if (next.releaseRewardsVersion === 1) releaseRewardsVersion = 1;
+      if ((next.releaseRewardsVersion === 1 || next.releaseRewardsVersion === 2) && next.releaseRewardsVersion >= (releaseRewardsVersion ?? 0))
+        releaseRewardsVersion = next.releaseRewardsVersion;
       const operation = reconciliation
         .catch(() => {})
         .then(() => reconcile(next, proof));
@@ -1208,12 +1209,13 @@ export default function ShopProvider({
         while (current() && socket.connected) {
           const claims = store.getState().party.localRewardOutbox ?? [];
           const releases = store.getState().party.pokemonReleaseOutbox ?? [];
+          const releaseBatch = (releaseRewardsVersion === 2 ? releases : releases.filter((entry) => entry.level === undefined)).slice(0, 100);
           if (!claims.length && !releases.length) return;
-          if (!claims.length && releaseRewardsVersion !== 1)
+          if (!claims.length && (!releaseRewardsVersion || !releaseBatch.length))
             throw new Error("Actualiza el servidor para recuperar los Pokedollars de la liberación pendiente.");
           const response = claims.length
             ? await emit("shop:reward-claim", { rewards: claims.slice(0, 100) })
-            : await emit("shop:release-claim", { releases: releases.slice(0, 100) });
+            : await emit("shop:release-claim", { releases: releaseBatch });
           await receive(response);
           if (current()) setRewardSyncError("");
           if (
@@ -1222,7 +1224,7 @@ export default function ShopProvider({
               .party.localRewardOutbox?.some(
                 (entry) => entry.encounterId === claims[0].encounterId,
               ) : store.getState().party.pokemonReleaseOutbox?.some((entry) =>
-                entry.captureId === releases[0].captureId && entry.epoch === releases[0].epoch)
+                entry.captureId === releaseBatch[0].captureId && entry.epoch === releaseBatch[0].epoch)
           )
             throw new Error(
               "El servidor no confirmó los Pokedollars de la recompensa pendiente.",
@@ -1250,13 +1252,14 @@ export default function ShopProvider({
     }
     releasePokemonRef.current = async (captureId) => {
       const canRelease = () => current() && actor.role === "player" && socket.connected && applied &&
-        releaseRewardsVersion === 1 && !resetStarting && !itemStarting && !mutation.current;
+        releaseRewardsVersion === 2 && !resetStarting && !itemStarting && !mutation.current;
       if (!canRelease()) throw new Error("Conecta y sincroniza con la versión actual del servidor antes de liberar un Pokémon.");
-      await commitPokemonRelease(actor.id, captureId, canRelease);
+      const amount = await commitPokemonRelease(actor.id, captureId, canRelease);
       if (current()) {
         schedulePresence();
         void flushRewards().catch(() => {});
       }
+      return amount;
     };
     let recoveringGift: Promise<void> | null = null;
     recoverGiftRef.current = () => {

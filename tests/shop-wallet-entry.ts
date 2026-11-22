@@ -3408,7 +3408,12 @@ export async function runAccountStorageTests() {
   await applyShopWallet(releaseWallet());
   await transactPvpParty(releaseUser, async (current) => ({ party: {
     ...current, starterClaimed: true, gameSettings: clone(legacySettings),
-    pokemons: ["release-a", "release-b", "release-c"].map((captureId) => ({ ...clone(legacyTeam[0]), captureId })),
+    pokemons: ["release-a", "release-b", "release-c"].map((captureId) => {
+      const capture = { ...clone(legacyTeam[0]), captureId };
+      if (!isLeveled(capture.pokemon)) throw new Error("Release fixture requires a leveled Pokemon");
+      capture.pokemon = changeLevel(capture.pokemon, 20);
+      return capture;
+    }),
   }, value: undefined }));
   const releaseInitial = clone(saved(releaseUser));
   await assert.rejects(commitPokemonRelease(releaseUser, "release-b", () => false), /servidor/);
@@ -3444,10 +3449,10 @@ export async function runAccountStorageTests() {
   assert.deepEqual(store.getState().party, releaseBeforeWrite);
   assert.equal(visibleUnsavedRelease, 0, "a background worker cannot see an unsaved removal or claim");
   unsubscribeRelease();
-  await commitPokemonRelease(releaseUser, "release-b", () => true);
+  assert.equal(await commitPokemonRelease(releaseUser, "release-b", () => true), 200);
   const releasedPokemon = clone(saved(releaseUser));
   assert.deepEqual(releasedPokemon.pokemons.map((capture: { captureId: string }) => capture.captureId), ["release-a", "release-c"]);
-  assert.deepEqual(releasedPokemon.pokemonReleaseOutbox, [{ captureId: "release-b", epoch: 9 }]);
+  assert.deepEqual(releasedPokemon.pokemonReleaseOutbox, [{ captureId: "release-b", epoch: 9, level: 20 }]);
   assert.deepEqual(releasedPokemon.bag, releaseBeforeWrite.bag, "release money is never credited optimistically");
   assert.equal(isLocalPartyMutationBlocked(store.getState().party), false, "a pending release reward never gates gameplay");
   await commitPokemonRelease(releaseUser, "release-b", () => true);
@@ -3459,30 +3464,30 @@ export async function runAccountStorageTests() {
   await clearAccountStore();
   await activateAccountStore(releaseUser);
   assert.deepEqual(saved(releaseUser), releasedPokemon);
-  passed.push("Pokemon release checks capability, capture identity, battles and operations before atomically saving removal plus claim; quota failures publish neither, and retry/reload preserve one pending 150-Pokedollar reward without blocking gameplay");
+  passed.push("Pokemon release checks capability, capture identity, battles and operations before atomically freezing level and saving removal plus claim; quota failures publish neither, and retry/reload preserve one level20/200-Pokedollar intent without blocking gameplay");
   const releaseReceipt: CombatReward = { rewardId: "release:9:release-b", userId: releaseUser, source: "pokemon-release",
-    captureId: "release-b", epoch: 9, amount: 150, walletRevision: 1, status: "credited" };
-  await applyShopWallet(releaseWallet(1, 650));
+    captureId: "release-b", epoch: 9, level: 20, amount: 200, walletRevision: 1, status: "credited" };
+  await applyShopWallet(releaseWallet(1, 700));
   assert.equal(saved(releaseUser).pokemonReleaseOutbox.length, 1, "a credited wallet is not the matching terminal release receipt");
   for (const wrong of [{ ...releaseReceipt, userId: 648 }, { ...releaseReceipt, epoch: 10, rewardId: "release:10:release-b" },
     { ...releaseReceipt, captureId: "release-c", rewardId: "release:9:release-c" }, { ...releaseReceipt, amount: 151 }])
-    assert.deepEqual(await acknowledgePokemonReleases(releaseUser, [wrong], releaseWallet(1, 650)), []);
+    assert.deepEqual(await acknowledgePokemonReleases(releaseUser, [wrong], releaseWallet(1, 700)), []);
   const releaseBeforeAck = clone(saved(releaseUser));
   testStorage.failWritesFor.add(accountStorageKey(releaseUser));
-  await assert.rejects(acknowledgePokemonReleases(releaseUser, [releaseReceipt], releaseWallet(1, 650)), /guardar/);
+  await assert.rejects(acknowledgePokemonReleases(releaseUser, [releaseReceipt], releaseWallet(1, 700)), /guardar/);
   testStorage.failWritesFor.clear();
   assert.deepEqual(saved(releaseUser), releaseBeforeAck);
-  assert.deepEqual(await acknowledgePokemonReleases(releaseUser, [releaseReceipt], releaseWallet(1, 650)), [releaseReceipt]);
+  assert.deepEqual(await acknowledgePokemonReleases(releaseUser, [releaseReceipt], releaseWallet(1, 700)), [releaseReceipt]);
   const releaseAcknowledged = clone(saved(releaseUser));
   assert.equal(releaseAcknowledged.pokemonReleaseOutbox.length, 0);
-  assert.equal(releaseAcknowledged.bag.money, 650);
-  assert.deepEqual(await acknowledgePokemonReleases(releaseUser, [releaseReceipt], releaseWallet(1, 650)), []);
+  assert.equal(releaseAcknowledged.bag.money, 700);
+  assert.deepEqual(await acknowledgePokemonReleases(releaseUser, [releaseReceipt], releaseWallet(1, 700)), []);
   await applyShopWallet(releaseWallet());
   assert.deepEqual(saved(releaseUser), releaseAcknowledged);
   store.dispatch(removePokemon("release-c"));
   await persistor.flush();
   assert.equal(saved(releaseUser).pokemons.length, 1);
-  assert.equal(saved(releaseUser).bag.money, 650);
+  assert.equal(saved(releaseUser).bag.money, 700);
   assert.equal(saved(releaseUser).pokemonReleaseOutbox.length, 0, "compatibility raw removal never invents a release reward");
   await assert.rejects(commitPokemonRelease(releaseUser, "release-a", () => true), /último/);
   passed.push("Only an exact authenticated release receipt clears its checked outbox; wrong identity, quota failure, wallet-only updates and replay cannot lose a claim or duplicate money, while raw removal and the last Pokemon grant nothing");
@@ -3497,7 +3502,7 @@ export async function runAccountStorageTests() {
   assert.equal(saved(releaseUser).bag.money, 500);
   assert.equal(saved(releaseUser).pokemonReleaseOutbox.length, 0);
   await commitPokemonRelease(releaseUser, "release-f", () => true);
-  assert.deepEqual(saved(releaseUser).pokemonReleaseOutbox, [{ captureId: "release-f", epoch: 10 }]);
+  assert.deepEqual(saved(releaseUser).pokemonReleaseOutbox, [{ captureId: "release-f", epoch: 10, level: saved(releaseUser).pokemons[0].pokemon.level }]);
   await prepareGameReset(releaseUser, "release-client", "reset-after-release", 2);
   const releaseResetWallet: Wallet = { ...wallet(releaseUser, 3, 500, { "poke-ball": 6 }), rewardEpoch: 11 };
   const releaseReset: GameReset = { starterItemsVersion: 1, requestId: "reset-after-release", userId: releaseUser,
@@ -3507,12 +3512,101 @@ export async function runAccountStorageTests() {
   assert.equal(saved(releaseUser).pokemonReleaseOutbox?.length ?? 0, 0);
   const releaseAfterReset = clone(saved(releaseUser));
   await acknowledgePokemonReleases(releaseUser, [{ ...staleReleaseReceipt, rewardId: "release:10:release-f", captureId: "release-f", epoch: 10, walletRevision: 3 }], releaseResetWallet);
-  await applyShopWallet(releaseWallet(1, 650));
+  await applyShopWallet(releaseWallet(1, 700));
   assert.deepEqual(saved(releaseUser), releaseAfterReset);
   await clearAccountStore();
   await activateAccountStore(releaseUser);
   assert.deepEqual(saved(releaseUser), releaseAfterReset);
   passed.push("A stale-game release rejection settles without money, and confirmed new-game reset discards old release claims while preserving 500 Pokedollars and six Pokeballs against delayed receipts, wallet snapshots and reload");
+  await clearAccountStore();
+  const releasePricingUser = 648;
+  await activateAccountStore(releasePricingUser);
+  await applyShopWallet({ ...wallet(releasePricingUser), rewardEpoch: 12 });
+  await transactPvpParty(releasePricingUser, async (current) => ({ party: { ...current,
+    gameSettings: clone(legacySettings), starterClaimed: true,
+    pokemons: ["pricing-reserve", "pricing-survivor"].map((captureId) => ({ ...clone(legacyTeam[0]), captureId })),
+    pokemonReleaseOutbox: [{ captureId: "legacy-paid-release", epoch: 12 }],
+  }, value: undefined }));
+  const legacyReleaseBytes = JSON.stringify(saved(releasePricingUser).pokemonReleaseOutbox);
+  await clearAccountStore();
+  await activateAccountStore(releasePricingUser);
+  assert.equal(await commitPokemonRelease(releasePricingUser, "legacy-paid-release", () => true), 150);
+  assert.equal(JSON.stringify(saved(releasePricingUser).pokemonReleaseOutbox), legacyReleaseBytes,
+    "a legacy retry returns its original nominal amount without adding a level or upgrading the claim");
+  const firstNewReceipt: CombatReward = { rewardId: "release:12:legacy-paid-release", userId: releasePricingUser,
+    source: "pokemon-release", captureId: "legacy-paid-release", epoch: 12, level: 20, amount: 200, walletRevision: 1, status: "credited" };
+  await acknowledgePokemonReleases(releasePricingUser, [firstNewReceipt], { ...wallet(releasePricingUser, 1, 700), rewardEpoch: 12 });
+  await applyShopWallet({ ...wallet(releasePricingUser, 1, 700), rewardEpoch: 12 });
+  assert.equal(saved(releasePricingUser).pokemonReleaseOutbox.length, 0, "a first new receipt also settles a later old claim for the same capture and epoch");
+  for (const [captureId, firstReceiptLevel, amount, revision, balance] of [
+    ["first-legacy-wins", undefined, 150, 2, 850],
+    ["first-device-level-wins", 10, 100, 3, 950],
+  ] as const) {
+    await transactPvpParty(releasePricingUser, async (current) => ({ party: { ...current,
+      pokemonReleaseOutbox: [{ captureId, epoch: 12, level: 20 }], pvpRevision: pvpPartyRevision(current) + 1 }, value: undefined }));
+    const canonical: CombatReward = { ...firstNewReceipt, captureId, rewardId: `release:12:${captureId}`, amount, walletRevision: revision };
+    if (firstReceiptLevel === undefined) delete canonical.level;
+    else canonical.level = firstReceiptLevel;
+    const canonicalWallet = { ...wallet(releasePricingUser, revision, balance), rewardEpoch: 12 };
+    assert.deepEqual(await acknowledgePokemonReleases(releasePricingUser, [canonical], canonicalWallet), [canonical]);
+    await applyShopWallet(canonicalWallet);
+    assert.equal(saved(releasePricingUser).pokemonReleaseOutbox.length, 0);
+    assert.equal(saved(releasePricingUser).bag.money, balance);
+    assert.deepEqual(await acknowledgePokemonReleases(releasePricingUser, [canonical], canonicalWallet), []);
+  }
+  await clearAccountStore();
+  await activateAccountStore(releasePricingUser);
+  assert.equal(saved(releasePricingUser).bag.money, 950);
+  assert.equal(saved(releasePricingUser).pokemonReleaseOutbox.length, 0);
+  passed.push("Legacy release claims keep their exact saved bytes and nominal150 on retry; the first canonical old or new receipt settles matching identity even when a different device froze another level, without a loop or extra payout");
+  await clearAccountStore();
+  const releaseBoundsUser = 649;
+  await activateAccountStore(releaseBoundsUser);
+  await applyShopWallet({ ...wallet(releaseBoundsUser), rewardEpoch: 4 });
+  await transactPvpParty(releaseBoundsUser, async (current) => ({ party: { ...current,
+    gameSettings: clone(legacySettings), starterClaimed: true,
+    pokemons: [["latest-price", 20], ["minimum-price", 1], ["maximum-price", 100], ["price-survivor", 5]].map(([captureId, level]) => {
+      const capture = { ...clone(legacyTeam[0]), captureId: String(captureId) };
+      if (!isLeveled(capture.pokemon)) throw new Error("Release pricing fixture needs a leveled Pokemon");
+      capture.pokemon = changeLevel(capture.pokemon, Number(level));
+      return capture;
+    }),
+  }, value: undefined }));
+  for (const level of [0, 101, 1.5, undefined]) {
+    await transactPvpParty(releaseBoundsUser, async (current) => {
+      const next = clone(current);
+      next.pokemons[0].pokemon.level = level;
+      next.pvpRevision = pvpPartyRevision(current) + 1;
+      return { party: next, value: undefined };
+    });
+    const invalidLevelParty = clone(saved(releaseBoundsUser));
+    await assert.rejects(commitPokemonRelease(releaseBoundsUser, "latest-price", () => true), /nivel válido/);
+    assert.deepEqual(saved(releaseBoundsUser), invalidLevelParty, "an invalid level cannot delete, queue or pay a Pokemon");
+  }
+  await transactPvpParty(releaseBoundsUser, async (current) => {
+    const next = clone(current);
+    Object.assign(next.pokemons[0].pokemon, { level: 20 });
+    if (!isLeveled(next.pokemons[0].pokemon)) throw new Error("Release pricing fixture needs a leveled Pokemon");
+    next.pokemons[0].pokemon = changeLevel(next.pokemons[0].pokemon, 21);
+    next.pvpRevision = pvpPartyRevision(current) + 1;
+    return { party: next, value: undefined };
+  });
+  assert.equal(await commitPokemonRelease(releaseBoundsUser, "latest-price", () => true), 210,
+    "the checked commit reads level21 from disk rather than the UI's earlier level20");
+  assert.equal(await commitPokemonRelease(releaseBoundsUser, "minimum-price", () => true), 10);
+  assert.equal(await commitPokemonRelease(releaseBoundsUser, "maximum-price", () => true), 1000);
+  assert.deepEqual(saved(releaseBoundsUser).pokemonReleaseOutbox, [
+    { captureId: "latest-price", epoch: 4, level: 21 },
+    { captureId: "minimum-price", epoch: 4, level: 1 },
+    { captureId: "maximum-price", epoch: 4, level: 100 },
+  ]);
+  assert.equal(saved(releaseBoundsUser).bag.money, 500);
+  await clearAccountStore();
+  await activateAccountStore(releaseBoundsUser);
+  assert.equal(await commitPokemonRelease(releaseBoundsUser, "latest-price", () => true), 210);
+  assert.equal(saved(releaseBoundsUser).pokemonReleaseOutbox[0].level, 21, "reload never recomputes the removed Pokemon's frozen level");
+  assert.equal(saved(releaseBoundsUser).pokemons.length, 1);
+  passed.push("Release pricing reads and freezes the latest valid level in the checked deletion, rejects invalid levels without side effects, returns10 at level1 and1000 at level100, and preserves nominal amounts across retry and reload");
   await clearAccountStore();
   persistor.pause();
   await persistor.flush();

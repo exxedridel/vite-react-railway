@@ -33,13 +33,14 @@ export async function runPokemonReleaseBrowserScenario({
     await waitArgs(playerA, () => !!document.querySelector('[data-testid="release-open"]'), "release action mounted");
   };
   const confirmPanel = async (index) => {
+    const expectedAmount = (await state()).pokemons[index].pokemon.level * 10;
     await actions(index);
     await waitArgs(playerA, () => !document.querySelector('[data-testid="release-open"]').disabled,
       "connected idle Party may release its target");
     await evalArgs(playerA, () => document.querySelector('[data-testid="release-open"]').click());
-    await waitArgs(playerA, () => !!document.querySelector('[data-testid="release-confirm"]') &&
-      document.querySelector('[role="dialog"]').textContent.includes("150 Pokedollars"),
-    "release confirmation explains its 150 PD reward");
+    await waitArgs(playerA, (amount) => !!document.querySelector('[data-testid="release-confirm"]') &&
+      document.querySelector('[role="dialog"]').textContent.includes(`${amount} Pokedollars`),
+    "release confirmation explains the Pokémon's level times ten reward", expectedAmount);
   };
   const confirmTwice = () => evalArgs(playerA, () => {
     const button = document.querySelector('[data-testid="release-confirm"]');
@@ -61,12 +62,14 @@ export async function runPokemonReleaseBrowserScenario({
   const before = await state();
   assert.equal(before.bag.money, 500);
   const releasedCapture = before.pokemons[1].captureId;
+  const firstReward = before.pokemons[1].pokemon.level * 10;
+  const firstBalance = before.bag.money + firstReward;
 
   // Missing capability must leave the actual capture untouched.
   const originalState = shopService.state;
   shopService.state = async function (...args) {
     const next = await originalState.apply(this, args);
-    delete next.releaseRewardsVersion;
+    next.releaseRewardsVersion = 1;
     return next;
   };
   try {
@@ -87,7 +90,7 @@ export async function runPokemonReleaseBrowserScenario({
   await clickButton(playerA, "Cancelar", '[role="dialog"]');
   assert.deepEqual((await state()).pokemons, before.pokemons);
   await reload();
-  console.log("PASS: release confirmation states150 PD; cancel and an unsupported server leave Party and central money untouched.");
+  console.log("PASS: release confirmation shows level×10 PD; cancel and a server with the old fixed-price rule leave Party and central money untouched.");
 
   const originalClaim = shopService.releaseClaim;
   let releaseRequests = [], releaseBatch, entered = false;
@@ -119,12 +122,28 @@ export async function runPokemonReleaseBrowserScenario({
     shopService.releaseClaim = originalClaim;
     releaseBatch();
   }
-  await settled(2, 650);
+  await settled(2, firstBalance);
   assert.equal((await shopRepository.get(2)).rewards.filter((reward) => reward.source === "pokemon-release").length, 1);
-  await waitArgs(admin, () => document.querySelector('[data-testid="shop-balance-2"]')?.textContent.replace(/[^0-9]/g, "") === "650",
-    "administrator Poké Mart sees the 150 PD credit");
-  await reload(); await settled(2, 650);
-  console.log("PASS: double click and reload preserve one checked release intent, keep the game available during delayed credit, and award150 PD exactly once to both panels.");
+  await waitArgs(admin, (balance) => document.querySelector('[data-testid="shop-balance-2"]')?.textContent.replace(/[^0-9]/g, "") === String(balance),
+    "administrator Poké Mart sees the level×10 credit", firstBalance);
+  await reload(); await settled(2, firstBalance);
+  assert.equal(releaseRequests[0].releases[0].level, before.pokemons[1].pokemon.level,
+    "the durable claim freezes the released Pokémon's current level");
+  console.log("PASS: double click and reload preserve one checked release intent with its level, keep the game available during delayed credit, and award level×10 PD exactly once to both panels.");
+
+  // A second target with a different level proves the amount is not fixed.
+  await evalArgs(playerA, async () => {
+    const [{ transactPvpParty }, stats] = await Promise.all([
+      import("/src/store/store.ts"), import("/src/lib/pokemonStats.ts"),
+    ]);
+    await transactPvpParty(2, async (current) => {
+      const party = JSON.parse(JSON.stringify(current));
+      party.pokemons[1].pokemon = stats.changeLevel(party.pokemons[1].pokemon, 100);
+      party.pvpRevision++;
+      return { party, value: undefined };
+    });
+  });
+  const secondBalance = firstBalance + 1000;
 
   // Failing the write that removes a capture must never enqueue or pay it.
   await evalArgs(playerA, () => {
@@ -145,18 +164,18 @@ export async function runPokemonReleaseBrowserScenario({
       "release write failure remains in its confirmation dialog");
     assert.deepEqual((await state()).pokemons, beforeFailedWrite.pokemons);
     assert.equal((await state()).pokemonReleaseOutbox?.length ?? 0, 0);
-    assert.equal((await shopRepository.get(2)).balance, 650);
+    assert.equal((await shopRepository.get(2)).balance, firstBalance);
   } finally {
     await evalArgs(playerA, () => window.__qaReleaseRestoreStorage());
   }
   await confirmTwice();
-  await settled(1, 800);
+  await settled(1, secondBalance);
   await actions(0);
   assert.equal(await evalArgs(playerA, () => document.querySelector('[data-testid="release-open"]').disabled), true,
     "the last Pokémon cannot be released for money");
-  await reload(); await settled(1, 800);
+  await reload(); await settled(1, secondBalance);
   assert.equal((await shopRepository.get(2)).rewards.filter((reward) => reward.source === "pokemon-release").length, 2);
-  console.log("PASS: a failed checked write preserves its Pokémon and earns nothing; retry pays once and the last remaining Pokémon cannot be released.");
+  console.log("PASS: a failed checked write preserves its Pokémon and earns nothing; retry on a level100 target pays1000 PD once and the last remaining Pokémon cannot be released.");
 
   // A stale claim after reset cannot bring an old game's money forward.
   const epoch = before.bag.rewardEpoch ?? 0;
@@ -167,7 +186,7 @@ export async function runPokemonReleaseBrowserScenario({
   const current = await shopRepository.get(2);
   const reset = await shopService.reset(actor, { requestId: "qa-release-reset", expectedWalletRevision: current.revision, starterItemsVersion: 1 });
   await shopService.resetApplied(actor, { requestId: "qa-release-reset", revision: reset.reset.walletRevision });
-  const stale = await originalClaim.call(shopService, actor, { releases: [{ captureId: "qa-never-paid-old-capture", epoch }] });
+  const stale = await originalClaim.call(shopService, actor, { releases: [{ captureId: "qa-never-paid-old-capture", epoch, level: 100 }] });
   assert.equal(stale.rewards.find((reward) => reward.captureId === "qa-never-paid-old-capture").status, "rejected");
   assert.equal((await shopRepository.get(2)).balance, 500);
   assert.deepEqual((await shopRepository.get(2)).items, { "poke-ball": 6 });

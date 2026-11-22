@@ -2,12 +2,12 @@ import partyReducer, { removePokemon } from "@/slices/partySlice";
 import { transactPvpParty } from "@/store/store";
 import { isLocalPartyMutationBlocked, pvpPartyRevision } from "@/store/accountStorage";
 import { localBattleActive, validWallet } from "./wallet";
-import { matchingPokemonReleaseReward, validPokemonReleaseClaim, validPokemonReleaseOutbox, type CombatReward } from "./combatRewards";
+import { getPokemonReleaseAmount, matchingPokemonReleaseReward, validPokemonReleaseClaim, validPokemonReleaseOutbox, type CombatReward } from "./combatRewards";
 import type { Wallet } from "./types";
 
 /** Remove the capture and save its central-money claim in one checked write.
  * No network request or optimistic currency change happens before persistence. */
-export function commitPokemonRelease(userId: number, captureId: string, canRelease: () => boolean): Promise<void> {
+export function commitPokemonRelease(userId: number, captureId: string, canRelease: () => boolean): Promise<number> {
   return transactPvpParty(userId, async (party) => {
     if (!canRelease()) throw new Error("Conecta con la versión actual del servidor antes de liberar un Pokémon.");
     if (isLocalPartyMutationBlocked(party) || localBattleActive(party))
@@ -15,11 +15,16 @@ export function commitPokemonRelease(userId: number, captureId: string, canRelea
     const epoch = party.bag?.rewardEpoch;
     if (party.bag?.walletUserId !== userId || !Number.isSafeInteger(epoch) || Number(epoch) < 0)
       throw new Error("Sincroniza tus Pokedollars antes de liberar un Pokémon.");
-    const claim = { captureId, epoch: Number(epoch) };
-    if (!validPokemonReleaseClaim(claim)) throw new Error("El Pokémon elegido no es válido.");
+    if (!validPokemonReleaseClaim({ captureId, epoch })) throw new Error("El Pokémon elegido no es válido.");
     const pending = party.pokemonReleaseOutbox ?? [];
-    if (pending.some((entry) => entry.captureId === captureId && entry.epoch === epoch)) return { party, value: undefined };
-    if (!party.pokemons.some((capture) => capture.captureId === captureId)) throw new Error("Este Pokémon ya no está en tu Party.");
+    const previous = pending.find((entry) => entry.captureId === captureId && entry.epoch === epoch);
+    if (previous) return { party, value: previous.level === undefined ? 150 : getPokemonReleaseAmount(previous.level)! };
+    const capture = party.pokemons.find((entry) => entry.captureId === captureId);
+    if (!capture) throw new Error("Este Pokémon ya no está en tu Party.");
+    const level = capture.pokemon.level;
+    const amount = getPokemonReleaseAmount(level);
+    const claim = { captureId, epoch: Number(epoch), level };
+    if (!validPokemonReleaseClaim(claim) || amount === undefined) throw new Error("El Pokémon elegido necesita un nivel válido entre 1 y 100 para liberarlo.");
     if (party.pokemons.length <= 1) throw new Error("No puedes liberar el último Pokémon de tu Party.");
     const next = partyReducer(party, removePokemon(captureId));
     if (next.pokemons.length !== party.pokemons.length - 1) throw new Error("No se pudo liberar el Pokémon elegido.");
@@ -27,7 +32,7 @@ export function commitPokemonRelease(userId: number, captureId: string, canRelea
     if (!validPokemonReleaseOutbox(outbox)) throw new Error("Sincroniza las liberaciones pendientes antes de continuar.");
     return {
       party: { ...next, pokemonReleaseOutbox: outbox, pvpRevision: pvpPartyRevision(party) + 1 },
-      value: undefined,
+      value: amount,
     };
   });
 }

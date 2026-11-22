@@ -17,6 +17,7 @@ import { useShopContext } from "@/context/ShopContext";
 import { isLocalPartyMutationBlocked } from "@/store/accountStorage";
 import { localBattleActive } from "@/lib/shop/wallet";
 import { getCurrentHp } from "@/lib/pokemonStats";
+import { getPokemonReleaseAmount } from "@/lib/shop/combatRewards";
 import type { CapturedPokemon } from "@/types/pokemon";
 import PpRestoreControls from "./PpRestoreControls";
 import PokemonConsumableControl from "./PokemonConsumableControl";
@@ -69,8 +70,14 @@ export default function PokemonActionsDialog({
     capturedPokemon.pokemon,
   );
   const { pokemon, captureId } = capturedPokemon;
+  const releaseAmount = getPokemonReleaseAmount(pokemon.level);
+  const releaseRewardText =
+    releaseAmount === undefined
+      ? "El Pokémon necesita un nivel entero entre 1 y 100 para liberarlo."
+      : `Recibirás ${releaseAmount} Pokedollars (nivel ${pokemon.level} × 10).`;
   const releaseUnavailable =
     partySize <= 1 ||
+    releaseAmount === undefined ||
     !shop.connected ||
     !shop.synced ||
     shop.busy ||
@@ -152,7 +159,7 @@ export default function PokemonActionsDialog({
           </DialogTitle>
           <DialogDescription>
             {confirmingRelease
-              ? "Recibirás 150 Pokedollars. Se perderán sus estadísticas y movimientos guardados. Esta acción no permite elegir otro inicial ni se puede deshacer."
+              ? `${releaseRewardText} Se perderán sus estadísticas y movimientos guardados. Esta acción no permite elegir otro inicial ni se puede deshacer.`
               : "Aplica un objeto o administra este Pokémon de tu equipo."}
           </DialogDescription>
         </DialogHeader>
@@ -171,9 +178,11 @@ export default function PokemonActionsDialog({
               <p role="status" className="text-sm text-muted-foreground">
                 {partySize <= 1
                   ? "No puedes liberar al último Pokémon de tu equipo."
-                  : !shop.connected || !shop.synced
-                    ? "Conecta y sincroniza tu cuenta antes de liberar un Pokémon."
-                    : "Termina la batalla o la operación pendiente antes de liberar un Pokémon."}
+                  : releaseAmount === undefined
+                    ? releaseRewardText
+                    : !shop.connected || !shop.synced
+                      ? "Conecta y sincroniza tu cuenta antes de liberar un Pokémon."
+                      : "Termina la batalla o la operación pendiente antes de liberar un Pokémon."}
               </p>
             )}
             <DialogFooter className="gap-2">
@@ -191,6 +200,7 @@ export default function PokemonActionsDialog({
                 variant="destructive"
                 disabled={restoring || releasing || releaseUnavailable}
                 aria-busy={releasing}
+                title={releaseRewardText}
                 data-testid="release-confirm"
                 onClick={() => void release()}
               >
@@ -296,6 +306,7 @@ export default function PokemonActionsDialog({
                 variant="destructive"
                 className="w-full gap-2"
                 data-testid="release-open"
+                title={releaseRewardText}
                 disabled={restoring || releasing || releaseUnavailable}
                 onClick={() => {
                   setReleaseError("");
@@ -304,17 +315,22 @@ export default function PokemonActionsDialog({
               >
                 <LogOut className="h-4 w-4" aria-hidden="true" />
                 Liberar Pokémon
+                {releaseAmount !== undefined && (
+                  <span className="font-normal">· {releaseAmount} PD</span>
+                )}
               </Button>
               <p className="text-xs text-muted-foreground">
                 {partySize <= 1
                   ? "No puedes liberar al último Pokémon de tu equipo."
-                  : !shop.connected || !shop.synced
-                    ? "Conecta y sincroniza tu cuenta antes de liberar un Pokémon."
-                    : localBattleActive(party)
-                      ? "Termina la batalla antes de liberar un Pokémon."
-                      : releaseUnavailable
-                        ? "Termina la operación pendiente antes de liberar un Pokémon."
-                        : "Libera este Pokémon y recibe 150 Pokedollars. Requiere confirmación."}
+                  : releaseAmount === undefined
+                    ? releaseRewardText
+                    : !shop.connected || !shop.synced
+                      ? "Conecta y sincroniza tu cuenta antes de liberar un Pokémon."
+                      : localBattleActive(party)
+                        ? "Termina la batalla antes de liberar un Pokémon."
+                        : releaseUnavailable
+                          ? "Termina la operación pendiente antes de liberar un Pokémon."
+                          : `${releaseRewardText} Requiere confirmación.`}
               </p>
             </div>
           </div>

@@ -4,7 +4,7 @@ Frontend del juego con React, TypeScript y Vite. `mysql-restapi` autentica y
 administra usuarios; `nest-mongo-pokedex` comunica jugadores y conserva las
 batallas PvP, las carteras y los recibos del Poké Mart. El motor de combate se
 ejecuta en el panel administrador y, para encuentros individuales, en el frontend
-del jugador. Versión de la aplicación: **2.23.0**.
+del jugador. Versión de la aplicación: **2.23.1**.
 
 ## Recompensas automáticas de combate
 
@@ -65,15 +65,16 @@ y descarta reclamaciones de partidas anteriores. Ver reglas, compatibilidad y
 validación en [BATTLE_REWARDS_PROTOCOL.md](../BATTLE_REWARDS_PROTOCOL.md).
 
 La regla de niveles 2.21 requiere Nest antes de React y recargar ambos
-frontends a 2.23.0. Sin variables nuevas,
+frontends a 2.23.1. Sin variables nuevas,
 cambios MySQL, seed ni borrar partidas. `npm run test:rewards` comprueba niveles,
 dinero y guardado; `npm run test:rewards:browser` valida premios y JcJ en Chrome
 local, y `npm run test:penalties:browser` comprueba derrotas, rendición y reconexión.
 
 ## Liberar Pokémon
 
-Desde 2.23.0, **Acciones → Liberar Pokémon** entrega **150 Pokedollars** por
-Pokémon liberado. Requiere conexión sincronizada, fuera de combate y sin otra
+Desde 2.23.1, **Acciones → Liberar Pokémon** entrega **nivel × 10 Pokedollars**:
+por ejemplo, nivel 20 da 200 PD y nivel 100 da 1000 PD. Se usa el nivel real
+que tenga al confirmar y guardar su liberación. Requiere conexión sincronizada, fuera de combate y sin otra
 operación pendiente; se mantiene la prohibición de liberar el último Pokémon.
 El diálogo explica el premio y permite cancelar. La eliminación y el intento
 de cobro se guardan juntos antes de pedir el crédito central; un fallo de
@@ -82,10 +83,16 @@ en segundo plano sin cubrir la pantalla y actualiza también al administrador.
 
 La identidad de captura y la generación de partida evitan pagar otra vez por
 doble clic, recarga, respuesta perdida o dos dispositivos con la misma captura.
+El nivel queda guardado junto al intento antes de quitar al Pokémon; reintentar
+no vuelve a calcularlo. Las liberaciones anteriores sin ese dato conservan sus
+150 PD originales. Si ya existe un recibo para esa captura y partida, prevalece
+ese primer resultado sin volver a pagar ni aumentar retroactivamente el premio.
 Reiniciar descarta los intentos anteriores; Nest rechaza reclamaciones de una
 partida anterior. El reinicio y otras eliminaciones internas no pagan por sí
 solos. Se exige la capacidad del servidor antes de liberar; actualizar React
-sin Nest no elimina el Pokémon. Ver [SHOP_PROTOCOL.md](../SHOP_PROTOCOL.md).
+sin Nest compatible no elimina el Pokémon. Se exige `releaseRewardsVersion:2`
+para la fórmula nueva; los intentos antiguos siguen recuperándose. Desplegar
+Nest antes de React y recargar a 2.23.1. Ver [SHOP_PROTOCOL.md](../SHOP_PROTOCOL.md).
 `npm run test:release:browser` comprueba el flujo en Chrome.
 
 ## Desarrollo y comprobaciones
