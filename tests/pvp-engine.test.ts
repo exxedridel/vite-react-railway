@@ -210,6 +210,36 @@ test("new PvP sessions use immediate human rewards and the server-confirmed livi
   assert.equal(createPvpTrainerSession(view()).rewards, undefined, "unflagged legacy battles stay deferred");
 });
 
+test("new PvP sessions copy central Exp. Share eligibility without adding items to snapshots or changing their hashes", () => {
+  for (const eligibleSides of [[], ["a"], ["a", "b"]] as const) {
+    const state = view();
+    state.levelRewards = "immediate";
+    state.expShareVersion = 1;
+    state.expShare = { version: 1, eligibleSides: [...eligibleSides] };
+    const original = clone(state);
+    const session = createPvpTrainerSession(state);
+    assert.deepEqual(session.rewards!.expShareEligibleSides, eligibleSides);
+    assert.deepEqual(state, original);
+    assert.deepEqual(session.teams.a.pokemons, state.players.a.snapshot!.pokemons);
+    assert(validTrainerBattleSession(startTrainerBattle(session, seed)));
+  }
+  assert.equal(createPvpTrainerSession(view()).rewards?.expShareEligibleSides, undefined, "old reserved battles never opt in while recovering");
+});
+test("opted-in battles require confirmed eligible sides and can never grant Exp. Share to a Trainer preset", () => {
+  const missing = view(); missing.expShareVersion = 1;
+  assert.throws(() => createPvpTrainerSession(missing), /elegibilidad/);
+  const unflagged = view(); unflagged.expShare = { version: 1, eligibleSides: ["a"] };
+  assert.throws(() => createPvpTrainerSession(unflagged), /elegibilidad/);
+  const duplicate = view(); duplicate.expShareVersion = 1; duplicate.expShare = { version: 1, eligibleSides: ["a", "a"] };
+  assert.throws(() => createPvpTrainerSession(duplicate), /elegibilidad/);
+  const npc = trainerView(); npc.expShareVersion = 1; npc.expShare = { version: 1, eligibleSides: ["b"] };
+  assert.throws(() => createPvpTrainerSession(npc), /elegibilidad/);
+  npc.expShare.eligibleSides = ["a"];
+  const session = createPvpTrainerSession(npc);
+  assert.deepEqual(session.rewards!.expShareEligibleSides, ["a"]);
+  assert(validTrainerBattleSession(startTrainerBattle(session, seed)));
+});
+
 test("forfeit resolves a winner without running queued attacks, consuming PP or healing HP and primary statuses", () => {
   const started = startTrainerBattle(createPvpTrainerSession(view()), seed);
   const pending = chooseTrainerAction(started, "b", {

@@ -510,5 +510,51 @@ export async function runAccountStorageTests() {
   passed.push(
     "level rewards validate new max HP and reject decrease/over-100/null; checked storage failures preserve the locked original, then retry/replay/release/reload award once with PP and primary status intact",
   );
+  const sharedResultUser = 2009;
+  const sharedParty = fixture();
+  const sharedFainted = clone(sharedParty.pokemons[0]); sharedFainted.captureId = "shared-fainted";
+  if (!isLeveled(sharedFainted.pokemon)) throw new Error("Shared reward fixture needs leveled Pokemon");
+  sharedFainted.pokemon = changeLevel(sharedFainted.pokemon, 10);
+  sharedFainted.pokemon.stats.find((stat) => stat.name === "hp")!.value = 0;
+  sharedFainted.statuses = ["poisoned"]; sharedFainted.statusTurns = {};
+  sharedFainted.moves![0].currentPp = 0;
+  const sharedMaximum = clone(sharedFainted); sharedMaximum.captureId = "shared-maximum";
+  if (!isLeveled(sharedMaximum.pokemon)) throw new Error("Shared reward fixture needs leveled Pokemon");
+  sharedMaximum.pokemon = changeLevel(sharedMaximum.pokemon, 100);
+  sharedParty.pokemons.push(sharedFainted, sharedMaximum);
+  sharedParty.bag!.items = { "exp-share": 3 };
+  testStorage.seed(accountStorageKey(sharedResultUser), encodeAccountParty(sharedParty));
+  await activateAccountStore(sharedResultUser);
+  const sharedSnapshot = await reservePvpParty({ battleId: "shared-result-battle", userId: sharedResultUser, clientId: "shared-client" });
+  const sharedPatches = sharedSnapshot.pokemons.map((capture, index) => {
+    if (!isLeveled(capture.pokemon)) throw new Error("Shared reward fixture needs leveled Pokemon");
+    const pokemon = changeLevel(capture.pokemon, Math.min(100, capture.pokemon.level + (index === 0 ? 2 : 1)));
+    return { captureId: capture.captureId, level: pokemon.level, hp: getCurrentHp(pokemon),
+      statuses: index === 0 ? ["burned" as const] : ["poisoned" as const], statusTurns: {}, movesPp: [{ moveId: 33, currentPp: index === 0 ? 34 : 0 }] };
+  });
+  const sharedResult: PvpResult = { battleId: sharedSnapshot.battleId, resultId: "shared-result", userId: sharedResultUser,
+    snapshotId: sharedSnapshot.snapshotId, baseHash: sharedSnapshot.baseHash, outcome: "win", patches: sharedPatches };
+  const beforeSharedApply = clone(saved(sharedResultUser));
+  testStorage.failWritesFor.add(accountStorageKey(sharedResultUser));
+  await assert.rejects(applyPvpResult(sharedResult), /guardar/);
+  testStorage.failWritesFor.clear();
+  assert.deepEqual(saved(sharedResultUser), beforeSharedApply);
+  await applyPvpResult(sharedResult);
+  const afterSharedApply = clone(saved(sharedResultUser));
+  assert.deepEqual(afterSharedApply.pokemons.map((capture) => capture.pokemon.level), [22, 11, 100]);
+  assert.equal(getCurrentHp(afterSharedApply.pokemons[1].pokemon), 0);
+  assert.equal(getCurrentHp(afterSharedApply.pokemons[2].pokemon), 0);
+  assert.equal(afterSharedApply.pokemons[1].moves![0].currentPp, 0);
+  assert.deepEqual(afterSharedApply.pokemons[1].statuses, ["poisoned"]);
+  assert.deepEqual(afterSharedApply.bag, sharedParty.bag);
+  await applyPvpResult(sharedResult);
+  await releasePvpParty(sharedSnapshot.battleId, sharedResult.resultId);
+  await clearAccountStore();
+  await activateAccountStore(sharedResultUser);
+  await applyPvpResult(sharedResult);
+  assert.deepEqual(saved(sharedResultUser).pokemons, afterSharedApply.pokemons);
+  assert.equal(saved(sharedResultUser).pvpReceipts!.length, 1);
+  assert.equal(saved(sharedResultUser).bag!.items!["exp-share"], 3);
+  passed.push("Exp. Share absolute results save the author's normal levels and shared fainted/cap100 teammates together; checked-write failure, duplicate ACK, release and reload preserve HP0, PP, statuses and the permanent item without rewarding again");
   return passed;
 }

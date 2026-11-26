@@ -41,6 +41,14 @@ export function createPvpTrainerSession(
   if (state.levelRewards === "immediate") session.rewards = {
     version: 1, timing: "immediate", eligibleSides: [...humanSides], appliedCount: 0, defeats: [],
   };
+  if (state.expShareVersion !== undefined || state.expShare !== undefined) {
+    if (state.expShareVersion !== 1 || state.expShare?.version !== 1 || !Array.isArray(state.expShare.eligibleSides) ||
+      state.expShare.eligibleSides.some((side) => !(humanSides as readonly string[]).includes(side)) ||
+      new Set(state.expShare.eligibleSides).size !== state.expShare.eligibleSides.length)
+      throw new Error("Falta la elegibilidad confirmada de Exp. Share para esta batalla.");
+    session.rewards ??= { version: 1, defeats: [] };
+    session.rewards.expShareEligibleSides = [...state.expShare.eligibleSides];
+  }
   for (const side of humanSides) {
     const player = state.players[side];
     const snapshot = player?.snapshot;
@@ -180,8 +188,9 @@ export function pvpTeamPatches(
     const levels = levelRewardTotal(session.rewards, side, capture.captureId);
     const immediate = session.rewards?.timing === "immediate";
     const firstReward = session.rewards?.defeats.find((reward) => reward.winnerSide === side && reward.winnerCaptureId === capture.captureId);
+    const sharedReward = session.rewards?.defeats.some((reward) => reward.winnerSide === side && reward.sharedCaptureIds?.includes(capture.captureId));
     const rewarded = immediate
-      ? !!session.rewards?.eligibleSides?.includes(side) && !!firstReward && Number(capture.pokemon.level) > firstReward.winnerLevel
+      ? !!session.rewards?.eligibleSides?.includes(side) && (!!sharedReward || !!firstReward && Number(capture.pokemon.level) > firstReward.winnerLevel)
       : levels > 0 && isLeveled(capture.pokemon) && capture.pokemon.level < 100;
     if (!immediate && levels > 0 && isLeveled(capture.pokemon) && capture.pokemon.level < 100)
       capture.pokemon = changeLevel(capture.pokemon, rewardedLevel(capture.pokemon.level!, levels));

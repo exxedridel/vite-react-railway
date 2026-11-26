@@ -109,6 +109,11 @@ function validState(value: unknown): value is PvpBattleView {
     typeof state.battleId === "string" &&
     Number.isSafeInteger(state.revision) &&
     (state.levelRewards === undefined || state.levelRewards === "immediate") &&
+    (state.expShareVersion === undefined || state.expShareVersion === 1) &&
+    (state.expShare === undefined || (state.expShareVersion === 1 && state.expShare?.version === 1 &&
+      Array.isArray(state.expShare.eligibleSides) && state.expShare.eligibleSides.length <= 2 &&
+      state.expShare.eligibleSides.every((side) => (state.mode === "trainer" ? ["a"] : ["a", "b"]).includes(side)) &&
+      new Set(state.expShare.eligibleSides).size === state.expShare.eligibleSides.length)) &&
     (state.rewardBundleVersion === undefined ||
       state.rewardBundleVersion === 1 ||
       state.rewardBundleVersion === 2) &&
@@ -677,6 +682,7 @@ export default function PvpProvider({
       playerAId,
       playerBId,
       levelRewards: "immediate",
+      expShareVersion: 1,
     });
   const createTrainerBattle = (playerAId: number, trainerPresetId: string) =>
     mutate("pvp:create", {
@@ -684,6 +690,7 @@ export default function PvpProvider({
       playerAId,
       trainerPresetId,
       levelRewards: "immediate",
+      expShareVersion: 1,
       rewardBundleVersion: 2,
       lossPenaltyVersion: 1,
     });

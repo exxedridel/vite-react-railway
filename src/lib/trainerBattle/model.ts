@@ -374,6 +374,12 @@ export function validTrainerBattleSession(
       const defeated = defeatedTeam.pokemons.find((capture) => capture.captureId === reward.defeatedCaptureId);
       if (!winner || !defeated || reward.winnerLevel > Number(winner.pokemon.level) || reward.defeatedLevel > Number(defeated.pokemon.level))
         return false;
+      const expectedShared = ledger.expShareEligibleSides?.includes(reward.winnerSide)
+        ? winningTeam.pokemons.filter((capture) => capture.captureId !== reward.winnerCaptureId).map((capture) => capture.captureId)
+        : undefined;
+      if (expectedShared === undefined ? reward.sharedCaptureIds !== undefined :
+        !reward.sharedCaptureIds || expectedShared.length !== reward.sharedCaptureIds.length ||
+        expectedShared.some((id, index) => id !== reward.sharedCaptureIds![index])) return false;
     }
   }
   if (value.networkItems !== undefined) {

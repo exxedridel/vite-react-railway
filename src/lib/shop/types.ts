@@ -54,6 +54,7 @@ export const SHOP_ITEM_IDS = [
   "rare-candy",
   "tm",
   "bicycle",
+  "exp-share",
 ] as const;
 export type ShopItemId = (typeof SHOP_ITEM_IDS)[number];
 export type ShopCatalog = {

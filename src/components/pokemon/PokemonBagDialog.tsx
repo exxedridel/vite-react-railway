@@ -158,8 +158,39 @@ export default function PokemonBagDialog({ open, onOpenChange }: Props) {
                       className="h-9 w-9 object-contain"
                       draggable={false}
                     />
-                    <span className="flex-1 text-sm">{item.name}</span>
-                    <strong className="tabular-nums">
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm">{item.name}</span>
+                        {item.id === "exp-share" && (
+                          <span
+                            role="status"
+                            data-testid="bag-exp-share-active"
+                            className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold text-brand"
+                          >
+                            <Check className="h-3 w-3" aria-hidden="true" />
+                            Activo
+                          </span>
+                        )}
+                      </div>
+                      {item.id === "exp-share" && (
+                        <div
+                          data-testid="bag-exp-share-benefit"
+                          className="space-y-1 text-xs leading-relaxed text-muted-foreground"
+                        >
+                          <p>
+                            Al derrotar o capturar un rival, los demás Pokémon
+                            de tu Party ganan 1 nivel, incluidos los debilitados
+                            (máximo 100). El Pokémon recién capturado no recibe
+                            este bono.
+                          </p>
+                          <p>
+                            Automático mientras esté en tu Bag. No se consume
+                            y las copias adicionales no aumentan el efecto.
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                    <strong className="shrink-0 tabular-nums">
                       ×{bag?.items?.[item.id]}
                     </strong>
                   </li>

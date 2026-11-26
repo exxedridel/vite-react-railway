@@ -5,6 +5,7 @@
 import { turnHighlights } from "./highlights";
 import { installRollAudit } from "./audit";
 import { installDefeatAudit } from "./defeatAudit";
+import { localSharedCaptureIds } from "@/lib/battleRewards";
 import {
   Battle,
   Dex,
@@ -1172,6 +1173,7 @@ export function runEmeraldAction(
         level: capture.pokemon.level ?? 5,
       };
     },
+    (winner) => winner.side === "a" ? localSharedCaptureIds(state, winner.captureId) : undefined,
   );
   if (b.allChoicesDone()) {
     // Showdown models trainer battles. Adapt the three escape moves for a wild

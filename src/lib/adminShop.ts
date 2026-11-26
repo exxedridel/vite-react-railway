@@ -82,6 +82,12 @@ export const SHOP_ITEMS = [
     price: 1200,
     image: "/admin-shop/bicycle.png",
   },
+  {
+    id: "exp-share",
+    name: "Exp. Share",
+    price: 2000,
+    image: "/admin-shop/exp-share.png",
+  },
 ] as const;
 export type ShopCatalogItem = {
   id: (typeof SHOP_ITEMS)[number]["id"];

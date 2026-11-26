@@ -91,6 +91,8 @@ export type PvpTrainer = {
   team?: TrainerTeam;
 };
 export type PvpBattleView = {
+  expShareVersion?: 1;
+  expShare?: { version: 1; eligibleSides: TrainerSide[] };
   levelRewards?: "immediate";
   leads?: Partial<Record<TrainerSide, string>>;
   rewardBundleVersion?: 1 | 2;

@@ -46,7 +46,7 @@ test("purchase quantities reject fractions, zero, non-finite values and amounts 
   assert.equal(quoteShopPurchase(0, 0, 100), null);
 });
 
-test("display catalog preserves existing prices and includes Max Revive and Rare Candy at 300 PD", () => {
+test("display catalog preserves existing prices and includes Exp. Share at 2000 PD", () => {
   assert.deepEqual(
     SHOP_ITEMS.map(({ id, price }) => [id, price]),
     [
@@ -60,6 +60,7 @@ test("display catalog preserves existing prices and includes Max Revive and Rare
       ["rare-candy", 300],
       ["tm", 500],
       ["bicycle", 1200],
+      ["exp-share", 2000],
     ],
   );
 });

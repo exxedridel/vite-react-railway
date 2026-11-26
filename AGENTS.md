@@ -1,5 +1,17 @@
 # Contexto de la trilogia Pokemon
 
+Etapa vigente2026-11-25 React2.24/Nest: exp-share2000permanenteautoBag/noUSABLE/
+noCONSUMABLE/noacumula. TodosotrosParty+1 porKO/captura, autor normal+1/+2,
+KO0/cap100/HPprop/PPstatusintactos, nuevocapturadoexcluido. EventsharedCaptureIds
+optionalprefreeze, LedgerexpShareEligibleSides sóloadminoptin1 centralstock.
+Legacyhash/planes/eventos intactos/no retro. BagActivo sinbotónusar. Boundary
+commands.snapshotBagreadonly corregido/CombatStatePickbag; key/mirrornoBag,
+commitnoWallet.254core/catalog57wallet12Party7cuentas/TS/buildFINALpostboundary/
+audit178 yChromeExpShare5PASSsinJSerrors/cleanup (compragift/KO/captura/Trainer/
+JcJ/stock2capKO/reload1vez). Nest309Shop101PvP/build. Ver Punto/protocolos.
+Nest→React2.24sinvars/MySQL/seed/reset/borrados/commit/push/deploy;
+producción no verificada.
+
 Corrección vigente2026-11-21 React2.23.1/Nest: liberar=level×10; helperpuro
 getPokemonReleaseAmount1..100, latestParty.level congeladoencheckedremove,
 claim/receipt.leveloptional. Promise<number>nominaltoast/UIpreviewdinámico.

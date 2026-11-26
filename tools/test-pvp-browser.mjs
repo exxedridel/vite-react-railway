@@ -20,6 +20,7 @@ import { runCaptureThrowBrowserScenario } from "./capture-throw-browser-scenario
 import { runTrainerPenaltiesBrowserScenario } from "./trainer-penalties-browser-scenarios.mjs";
 import { runNewItemsBrowserScenario } from "./new-items-browser-scenarios.mjs";
 import { runPokemonReleaseBrowserScenario } from "./pokemon-release-browser-scenarios.mjs";
+import { runExpShareBrowserScenario } from "./exp-share-browser-scenarios.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const nestRoot = resolve(root, "../nest-mongo-pokedex");
@@ -860,7 +861,13 @@ try {
   const admin = await openAccount(ADMIN_EMAIL, frontendUrl);
   const playerA = await openAccount(PLAYER_EMAIL, frontendUrl);
   const playerB = await openAccount(OTHER_EMAIL, frontendUrl);
-  if (process.argv.includes("--release-only")) {
+  if (process.argv.includes("--exp-share-only")) {
+    await runExpShareBrowserScenario({
+      admin, playerA, playerB, cdp, evalArgs, waitArgs, field, clickButton,
+      seedPvpTeam, partyState, frontendUrl, shopRepository,
+      shopService: app.get(ShopService), shopGateway: app.get(ShopGateway), pvpRepository,
+    });
+  } else if (process.argv.includes("--release-only")) {
     await runPokemonReleaseBrowserScenario({
       admin, playerA, cdp, evalArgs, waitArgs, clickButton, seedPvpTeam,
       shopRepository, shopService: app.get(ShopService), shopGateway: app.get(ShopGateway),

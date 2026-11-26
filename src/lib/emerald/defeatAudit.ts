@@ -8,6 +8,7 @@ export function installDefeatAudit(
   battle: Battle,
   eventPrefix: string,
   member: (pokemon: SimPokemon) => RewardMember | undefined,
+  sharedCaptureIds?: (winner: RewardMember) => string[] | undefined,
 ): { defeats: CombatDefeatReward[]; uninstall: () => void } {
   const defeats: CombatDefeatReward[] = [];
   const original = battle.runEvent;
@@ -29,8 +30,10 @@ export function installDefeatAudit(
       if (!author || author.side === victim.side)
         author = (victim.side.id === "p1" ? battle.p2 : battle.p1).active[0];
       const winner = author ? member(author) : undefined;
-      if (winner && defeated && winner.side !== defeated.side)
+      if (winner && defeated && winner.side !== defeated.side) {
+        const shared = sharedCaptureIds?.(winner);
         defeats.push({
+          ...(shared !== undefined ? { sharedCaptureIds: [...shared] } : {}),
           levelRuleVersion: 2,
           id: `${eventPrefix}:ko:${defeats.length}`,
           winnerSide: winner.side, winnerCaptureId: winner.captureId,
@@ -38,6 +41,7 @@ export function installDefeatAudit(
           winnerLevel: winner.level, defeatedLevel: defeated.level,
           levels: victoryLevels(winner.level, defeated.level),
         });
+      }
     }
     return original.apply(this, args);
   };

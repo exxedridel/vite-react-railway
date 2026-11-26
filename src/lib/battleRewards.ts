@@ -6,6 +6,8 @@ export type RewardSide = "a" | "b";
 /** One actual defeat, rather than a comparison of the HP at the end of a turn.
  * The same victim can earn another event after it has genuinely been revived. */
 export type CombatDefeatReward = {
+  /** Frozen before the KO/capture. Absent on all historical reward events. */
+  sharedCaptureIds?: string[];
   /** Missing on saved events: preserve their original strict-higher rule. */
   levelRuleVersion?: 2;
   id: string;
@@ -23,6 +25,8 @@ export type CombatRewardLedger = {
   /** Missing on saved 2.13 battles: those retain their deferred rewards. */
   timing?: "immediate";
   eligibleSides?: RewardSide[];
+  /** Frozen from central Bag only for new opted-in administrator battles. */
+  expShareEligibleSides?: RewardSide[];
   appliedCount?: number;
 };
 export type LocalBattleRewardLedger = CombatRewardLedger & {
@@ -37,6 +41,16 @@ export function victoryLevels(winnerLevel: number, defeatedLevel: number, rule: 
 export function rewardedLevel(level: number, levels: number): number {
   return Math.min(100, level + levels);
 }
+export function hasExpShare(party: Pick<PartyState, "bag">): boolean {
+  return (party.bag?.items?.["exp-share"] ?? 0) > 0;
+}
+export function localSharedCaptureIds(party: Pick<PartyState, "bag" | "pokemons">, winnerCaptureId: string): string[] | undefined {
+  return hasExpShare(party) ? party.pokemons.filter((capture) => capture.captureId !== winnerCaptureId).map((capture) => capture.captureId) : undefined;
+}
+/** The author keeps its ordinary award; other frozen recipients get one each. */
+export function defeatRewardLevels(reward: CombatDefeatReward, side: RewardSide, captureId: string): number {
+  return reward.winnerSide !== side ? 0 : reward.winnerCaptureId === captureId ? reward.levels : reward.sharedCaptureIds?.includes(captureId) ? 1 : 0;
+}
 export function validCombatDefeatReward(value: unknown): value is CombatDefeatReward {
   if (!value || typeof value !== "object") return false;
   const reward = value as CombatDefeatReward;
@@ -47,6 +61,9 @@ export function validCombatDefeatReward(value: unknown): value is CombatDefeatRe
     typeof reward.defeatedCaptureId === "string" && !!reward.defeatedCaptureId && reward.defeatedCaptureId.length <= 128 &&
     Number.isSafeInteger(reward.winnerLevel) && reward.winnerLevel >= 1 && reward.winnerLevel <= 100 &&
     Number.isSafeInteger(reward.defeatedLevel) && reward.defeatedLevel >= 1 && reward.defeatedLevel <= 100 &&
+    (reward.sharedCaptureIds === undefined || (Array.isArray(reward.sharedCaptureIds) && reward.sharedCaptureIds.length <= 5 &&
+      reward.sharedCaptureIds.every((id) => typeof id === "string" && !!id && id.length <= 128 && id !== reward.winnerCaptureId) &&
+      new Set(reward.sharedCaptureIds).size === reward.sharedCaptureIds.length)) &&
     (reward.levelRuleVersion === undefined || reward.levelRuleVersion === 2) &&
     reward.levels === victoryLevels(reward.winnerLevel, reward.defeatedLevel, reward.levelRuleVersion ?? 1);
 }
@@ -63,6 +80,9 @@ export function validCombatRewardLedger(value: unknown): value is CombatRewardLe
       !Number.isSafeInteger(ledger.appliedCount) || Number(ledger.appliedCount) < 0 ||
       Number(ledger.appliedCount) > ledger.defeats.length) return false;
   } else if (ledger.eligibleSides !== undefined) return false;
+  if (ledger.expShareEligibleSides !== undefined && (!Array.isArray(ledger.expShareEligibleSides) || ledger.expShareEligibleSides.length > 2 ||
+    ledger.expShareEligibleSides.some((side) => !["a", "b"].includes(side) || (ledger.eligibleSides && !ledger.eligibleSides.includes(side))) ||
+    new Set(ledger.expShareEligibleSides).size !== ledger.expShareEligibleSides.length)) return false;
   const ids = new Set<string>();
   for (const reward of ledger.defeats) {
     if (!validCombatDefeatReward(reward) || ids.has(reward.id)) return false;
@@ -73,12 +93,12 @@ export function validCombatRewardLedger(value: unknown): value is CombatRewardLe
 export function validLocalBattleRewards(value: unknown): value is LocalBattleRewardLedger {
   if (!validCombatRewardLedger(value)) return false;
   const ledger = value as LocalBattleRewardLedger;
-  return ledger.timing === undefined && typeof ledger.encounterId === "string" && !!ledger.encounterId && ledger.encounterId.length <= 200 &&
+  return ledger.timing === undefined && ledger.expShareEligibleSides === undefined && typeof ledger.encounterId === "string" && !!ledger.encounterId && ledger.encounterId.length <= 200 &&
     Number.isSafeInteger(ledger.appliedCount) && ledger.appliedCount >= 0 && ledger.appliedCount <= ledger.defeats.length;
 }
 export function levelRewardTotal(ledger: CombatRewardLedger | undefined, side: RewardSide, captureId: string): number {
   return (ledger?.defeats ?? []).reduce((total, reward) =>
-    total + (reward.winnerSide === side && reward.winnerCaptureId === captureId ? reward.levels : 0), 0);
+    total + defeatRewardLevels(reward, side, captureId), 0);
 }
 export function localRewardEncounter(party: Pick<PartyState, "opponent">): string | undefined {
   const opponent = party.opponent;
@@ -103,8 +123,7 @@ export function finishLocalBattleRewards(party: PartyState): void {
   const pending = ledger.defeats.slice(ledger.appliedCount);
   for (const capture of party.pokemons) {
     if (!isLeveled(capture.pokemon)) continue;
-    const levels = pending.reduce((sum, reward) => sum +
-      (reward.winnerSide === "a" && reward.winnerCaptureId === capture.captureId ? reward.levels : 0), 0);
+    const levels = pending.reduce((sum, reward) => sum + defeatRewardLevels(reward, "a", capture.captureId), 0);
     if (levels && capture.pokemon.level < 100)
       capture.pokemon = changeLevel(capture.pokemon, rewardedLevel(capture.pokemon.level, levels));
   }
@@ -115,6 +134,7 @@ export function recordLocalOpponentDefeat(party: PartyState, winnerCaptureId: st
   const opponent = party.opponent;
   if (!winner || !opponent || !isLeveled(winner.pokemon) || !isLeveled(opponent.pokemon)) return;
   recordLocalDefeats(party, [{
+    ...(hasExpShare(party) ? { sharedCaptureIds: localSharedCaptureIds(party, winnerCaptureId)! } : {}),
     levelRuleVersion: 2,
     id: eventId,
     winnerSide: "a", winnerCaptureId,

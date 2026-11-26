@@ -35,7 +35,7 @@ export type EmeraldRuntime = {
 };
 export type CombatState = Pick<
   PartyState,
-  "pokemons" | "opponent" | "battleField" | "emerald"
+  "pokemons" | "opponent" | "battleField" | "emerald" | "bag"
 >;
 export type EmeraldUpdate = CombatState & {
   defeats?: import("@/lib/battleRewards").CombatDefeatReward[];

@@ -3608,6 +3608,96 @@ export async function runAccountStorageTests() {
   assert.equal(saved(releaseBoundsUser).pokemons.length, 1);
   passed.push("Release pricing reads and freezes the latest valid level in the checked deletion, rejects invalid levels without side effects, returns10 at level1 and1000 at level100, and preserves nominal amounts across retry and reload");
   await clearAccountStore();
+  const passiveUser = 650, passiveClient = "passive-exp-client";
+  await activateAccountStore(passiveUser);
+  await applyShopWallet(wallet(passiveUser, 0, 4000));
+  await transactPvpParty(passiveUser, async (current) => ({ party: { ...current,
+    pokemons: clone(legacyTeam), gameSettings: clone(legacySettings), starterClaimed: true }, value: undefined }));
+  const passiveTeam = clone(saved(passiveUser).pokemons);
+  await prepareShopParty(passiveUser, passiveClient, "purchase-exp-share", 0);
+  const passivePaidWallet = wallet(passiveUser, 1, 2000, { "exp-share": 1 });
+  const passivePurchase: ShopPurchase = { purchaseId: "exp-purchase", requestId: "purchase-exp-share", adminUserId: 1,
+    userId: passiveUser, clientId: passiveClient, itemId: "exp-share", quantity: 1, unitPrice: 2000, total: 2000,
+    balanceBefore: 4000, balanceAfter: 2000, walletRevision: 1, status: "applied" };
+  assert(validPurchase(passivePurchase));
+  await applyShopWallet(passivePaidWallet, [passivePurchase.requestId]);
+  await applyShopWallet(passivePaidWallet, [], { appliedPurchases: [passivePurchase] });
+  assert.equal(saved(passiveUser).shopLock, undefined);
+  assert.equal(saved(passiveUser).bag.money, 2000);
+  assert.equal(saved(passiveUser).bag.items["exp-share"], 1);
+  assert.deepEqual(saved(passiveUser).pokemons, passiveTeam, "buying the passive object never alters progress, PP or battle stats by itself");
+  const passiveGiftMetadata = { adminUserId: 1, itemId: "exp-share" as const, quantity: 2 };
+  await prepareShopParty(passiveUser, passiveClient, "gift-exp-share", 1, "gift", passiveGiftMetadata);
+  const passiveGift: ShopPurchase = { kind: "gift", purchaseId: "exp-gift", requestId: "gift-exp-share", adminUserId: 1,
+    userId: passiveUser, clientId: passiveClient, itemId: "exp-share", quantity: 2, unitPrice: 0, total: 0,
+    balanceBefore: 2000, balanceAfter: 2000, walletRevision: 2, status: "pending" };
+  const passiveGiftWallet = wallet(passiveUser, 2, 2000, { "exp-share": 3 });
+  await applyGiftPurchase(passiveGiftWallet, passiveGift, passiveClient);
+  await applyGiftPurchase(passiveGiftWallet, { ...passiveGift, status: "applied" }, passiveClient);
+  const passiveSaved = clone(saved(passiveUser));
+  await clearAccountStore();
+  await activateAccountStore(passiveUser);
+  await applyGiftPurchase(passiveGiftWallet, passiveGift, passiveClient);
+  assert.deepEqual(saved(passiveUser), passiveSaved, "purchase/gift replay and reload cannot grant another permanent item");
+  assert.equal(passiveSaved.bag.items["exp-share"], 3);
+  assert.equal(passiveSaved.bag.money, 2000);
+  assert.deepEqual(passiveSaved.pokemons, passiveTeam);
+  assert.equal(validItemUse({ requestId: "cannot-use-passive", userId: passiveUser, clientId: passiveClient, itemId: "exp-share",
+    captureId: passiveTeam[0].captureId, context: "party", planHash: "a".repeat(64), expectedWalletRevision: 2, walletRevision: 3, status: "pending" }), false);
+  passed.push("Exp. Share purchases at2000 and direct gifts use the existing checked central inventory and replay guards, preserve Pokemon/PP/money rules and remain passive without a use or consume receipt even when quantity exceeds one");
+  await clearAccountStore();
+  const expCommandUser = 651;
+  await activateAccountStore(expCommandUser);
+  await applyShopWallet(wallet(expCommandUser, 0, 500, { "exp-share": 2 }));
+  await transactPvpParty(expCommandUser, async (current) => {
+    const own = { ...clone(legacyTeam[0]), captureId: "exp-command-own", statuses: [], statusTurns: {} };
+    if (!isLeveled(own.pokemon)) throw new Error("Exp command fixture requires leveled Pokemon");
+    own.pokemon = changeLevel(own.pokemon, 20);
+    own.moves = [{ ...clone(trainerMoves.find((move) => move.id === 332)!), currentPp: 5 }];
+    const bench = { ...clone(own), captureId: "exp-command-bench" };
+    if (!isLeveled(bench.pokemon)) throw new Error("Exp command fixture requires leveled Pokemon");
+    bench.pokemon = changeLevel(bench.pokemon, 10);
+    bench.moves![0].currentPp = 0;
+    const fainted = { ...clone(own), captureId: "exp-command-fainted" };
+    if (!isLeveled(fainted.pokemon)) throw new Error("Exp command fixture requires leveled Pokemon");
+    fainted.pokemon = changeLevel(fainted.pokemon, 15);
+    fainted.pokemon.stats.find((stat) => stat.name === "hp")!.value = 0;
+    fainted.moves![0].currentPp = 0;
+    const opponent = clone(own.pokemon);
+    opponent.stats.find((stat) => stat.name === "hp")!.value = 1;
+    return { party: { ...current, pokemons: [own, bench, fainted], starterClaimed: true, gameSettings: clone(legacySettings),
+      opponent: { kind: "trainer", encounterId: "exp-command-trainer", pokemon: opponent, statuses: [], statusTurns: {}, stages: neutralBattleStages(),
+        moves: [{ ...clone(trainerMoves.find((move) => move.id === 150)!), currentPp: 5 }], automation: { enabled: true, catalogRevision: 0 } },
+      battleField: { version: 1, turn: 1, activeCaptureId: own.captureId, weather: null, waterSport: null, mudSport: null },
+    }, value: undefined };
+  });
+  const expCommandBefore = clone(saved(expCommandUser));
+  assert.equal(combatKey(expCommandBefore), combatKey({ ...expCommandBefore, bag: { ...expCommandBefore.bag, items: {} } }),
+    "passive Bag context must not change the historical combat fingerprint");
+  let unsavedExpCommand = 0;
+  const unsubscribeExpCommand = store.subscribe(() => { if (store.getState().party.localBattleRewards?.defeats.length) unsavedExpCommand++; });
+  testStorage.failWritesFor.add(accountStorageKey(expCommandUser));
+  await assert.rejects(store.dispatch(submitEmeraldAction("exp-command-own", "player", { kind: "move", moveId: 332 })), /guardar/);
+  testStorage.failWritesFor.clear();
+  unsubscribeExpCommand();
+  assert.equal(unsavedExpCommand, 0);
+  assert.deepEqual(saved(expCommandUser), expCommandBefore);
+  assert.deepEqual(store.getState().party, expCommandBefore);
+  await store.dispatch(submitEmeraldAction("exp-command-own", "player", { kind: "move", moveId: 332 }));
+  const expCommandAfter = clone(saved(expCommandUser));
+  assert.deepEqual(expCommandAfter.pokemons.map((capture: { pokemon: { level: number } }) => capture.pokemon.level), [22, 11, 16]);
+  assert.deepEqual(expCommandAfter.localBattleRewards.defeats[0].sharedCaptureIds, ["exp-command-bench", "exp-command-fainted"]);
+  assert.equal(expCommandAfter.localBattleRewards.appliedCount, 1);
+  assert.equal(getCurrentHp(expCommandAfter.pokemons[2].pokemon), 0);
+  assert.equal(expCommandAfter.pokemons[0].moves[0].currentPp, 4);
+  assert.equal(expCommandAfter.pokemons[1].moves[0].currentPp, 0);
+  assert.deepEqual(expCommandAfter.bag, expCommandBefore.bag, "native updates must never overwrite or consume the central Bag");
+  assert.equal(JSON.parse(expCommandAfter.emerald.mirror).length, 3, "the old native mirror projection remains team/opponent/field only");
+  await clearAccountStore();
+  await activateAccountStore(expCommandUser);
+  assert.deepEqual(saved(expCommandUser), expCommandAfter);
+  passed.push("The real submitEmeraldAction UI boundary preserves read-only Bag2 through both automatic native choices, saves author22/shared11/KO16 atomically, keeps old combat fingerprints/mirror and central inventory unchanged, and reload never reapplies levels");
+  await clearAccountStore();
   persistor.pause();
   await persistor.flush();
   return passed;

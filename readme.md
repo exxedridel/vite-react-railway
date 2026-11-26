@@ -4,7 +4,7 @@ Frontend del juego con React, TypeScript y Vite. `mysql-restapi` autentica y
 administra usuarios; `nest-mongo-pokedex` comunica jugadores y conserva las
 batallas PvP, las carteras y los recibos del Poké Mart. El motor de combate se
 ejecuta en el panel administrador y, para encuentros individuales, en el frontend
-del jugador. Versión de la aplicación: **2.23.1**.
+del jugador. Versión de la aplicación: **2.24.0**.
 
 ## Recompensas automáticas de combate
 
@@ -65,7 +65,7 @@ y descarta reclamaciones de partidas anteriores. Ver reglas, compatibilidad y
 validación en [BATTLE_REWARDS_PROTOCOL.md](../BATTLE_REWARDS_PROTOCOL.md).
 
 La regla de niveles 2.21 requiere Nest antes de React y recargar ambos
-frontends a 2.23.1. Sin variables nuevas,
+frontends a 2.24.0. Sin variables nuevas,
 cambios MySQL, seed ni borrar partidas. `npm run test:rewards` comprueba niveles,
 dinero y guardado; `npm run test:rewards:browser` valida premios y JcJ en Chrome
 local, y `npm run test:penalties:browser` comprueba derrotas, rendición y reconexión.
@@ -94,6 +94,32 @@ sin Nest compatible no elimina el Pokémon. Se exige `releaseRewardsVersion:2`
 para la fórmula nueva; los intentos antiguos siguen recuperándose. Desplegar
 Nest antes de React y recargar a 2.23.1. Ver [SHOP_PROTOCOL.md](../SHOP_PROTOCOL.md).
 `npm run test:release:browser` comprueba el flujo en Chrome.
+
+## Exp. Share
+
+Exp. Share cuesta inicialmente **2000 Pokedollars** en Tienda. También se puede
+regalar y editar su precio desde Back office. Funciona automáticamente al tener
+al menos uno en la Bag: es permanente, no se consume y varias copias no suman
+efectos. La Bag lo muestra como **Activo**, sin botón de uso ni objeto equipado.
+
+Por cada Pokémon enemigo derrotado o capturado, el vencedor conserva su premio
+normal de uno o dos niveles y **cada uno de los demás Pokémon de su Party gana
+un nivel**. Incluye reservas y debilitados; los debilitados conservan HP0.
+Máximo100, HP proporcional, estados y PP conservados. El Pokémon recién
+capturado mantiene su nivel y no recibe este premio de la captura.
+
+Se aplica en encuentros individuales, JcJ y Trainer Battle. Los encuentros
+individuales guardan los niveles al terminar; en las batallas del administrador
+se aplican después del turno del KO y se exportan al salir, sin repetirlos.
+Cada evento guarda los destinatarios antes de la derrota/captura. En admin,
+Nest fija quién posee Exp. Share al recibir los equipos y valida el reparto;
+el motor y la IA continúan ejecutándose en React. No se aplican premios
+retrospectivos a eventos o batallas guardados con contratos anteriores.
+
+Desplegar Nest antes de React y recargar ambos frontends a **2.24.0**.
+Sin cambios de MySQL, variables nuevas, seed ni reinicios de partidas.
+`npm run test:exp-share:browser` verifica compra, Bag, KO, captura y combates
+administrativos en Chrome. Ver [BATTLE_REWARDS_PROTOCOL.md](../BATTLE_REWARDS_PROTOCOL.md).
 
 ## Desarrollo y comprobaciones
 
@@ -312,7 +338,7 @@ npm run test:center:browser
 ### Back office: `/back-office`
 
 El administrador abre **Back office** desde su panel para cambiar el precio de
-cualquiera de los diez objetos. Son precios globales persistidos en Nest/Mongo,
+cualquiera de los once objetos. Son precios globales persistidos en Nest/Mongo,
 actualizados por WebSocket y conservados al reiniciar. Se permiten enteros desde
 **0 Pokedollars**; los objetos gratis siguen limitados a99 unidades por compra.
 La Tienda y sus cotizaciones leen esos precios. Si cambia el catálogo con una

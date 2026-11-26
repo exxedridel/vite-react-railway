@@ -8,6 +8,7 @@ import { rewardedLevel } from "@/lib/battleRewards";
 import { clearBattleConditions } from "@/lib/pokemonCondition";
 import { installRollAudit } from "@/lib/emerald/audit";
 import { installDefeatAudit } from "@/lib/emerald/defeatAudit";
+import { defeatRewardLevels } from "@/lib/battleRewards";
 import { turnHighlights } from "@/lib/emerald/highlights";
 import {
   createEmeraldPokemonSet,
@@ -112,8 +113,7 @@ function applyImmediateTrainerRewards(session: TrainerBattleSession, battle: Bat
   const roster = entries(session);
   for (const side of ledger.eligibleSides ?? []) {
     for (const capture of session.teams[side].pokemons) {
-      const levels = pending.reduce((sum, reward) => sum +
-        (reward.winnerSide === side && reward.winnerCaptureId === capture.captureId ? reward.levels : 0), 0);
+      const levels = pending.reduce((sum, reward) => sum + defeatRewardLevels(reward, side, capture.captureId), 0);
       if (!levels || !isLeveled(capture.pokemon) || capture.pokemon.level >= 100) continue;
       const entry = roster.find((candidate) => candidate.side === side && candidate.capture.captureId === capture.captureId);
       const pokemon = simSide(battle, side).pokemon.find((candidate) =>
@@ -671,7 +671,9 @@ export function chooseTrainerAction(
       const entry = roster.find((candidate) => candidate.key === pokemon.set.name &&
         candidate.side === (pokemon.side.id === "p1" ? "a" : "b"));
       return entry ? { side: entry.side, captureId: entry.capture.captureId, level: entry.capture.pokemon.level ?? 5 } : undefined;
-    });
+    }, (winner) => session.rewards?.expShareEligibleSides?.includes(winner.side)
+      ? session.teams[winner.side].pokemons.filter((capture) => capture.captureId !== winner.captureId).map((capture) => capture.captureId)
+      : undefined);
     try {
       battle.commitChoices();
     } finally {

@@ -73,6 +73,7 @@ export function submitEmeraldAction(
           opponent: latest.opponent,
           battleField: latest.battleField,
           emerald: latest.emerald,
+          ...(latest.bag ? { bag: latest.bag } : {}),
         };
         let update: EmeraldUpdate;
         if (choice === "cancel")
