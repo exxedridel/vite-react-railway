@@ -1,8 +1,10 @@
 {
   "name": "pokemon-master-trainer",
-  "version": "2.26.0",
+  "version": "2.27.0",
   "type": "module",
   "scripts": {
+    "test:item-square-gifts": "node --import tsx --test tests/item-square-gifts.test.ts",
+    "test:item-square-gifts:browser": "node tools/test-pvp-browser.mjs --item-square-gifts-only",
     "test:game-turns": "node --import tsx --test tests/game-turns.test.ts",
     "test:game-turns:browser": "node tools/test-pvp-browser.mjs --game-turns-only",
     "test:capture-throw": "node --import tsx --test tests/aimed-capture.test.ts tests/automatic-capture.test.ts tests/capture-turn.test.ts",

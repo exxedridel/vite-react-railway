@@ -1,5 +1,18 @@
 # Contexto de la trilogia Pokemon
 
+Etapa vigente2026-12-04 React2.27/Nest: GiftNavbarplayer trasTheme, dialog
+PokéBallincolora/confirmarcasilla. User0..19 y1porTurno:0–6poke/7–10great/
+11–13ultra/14–15Ether/16–17Elixir/18–19FR; stock1central/sinPD.
+CapitemSquareRewardsVersion1/requestintentcheckedantesRPC/recibocanónico
+account+epoch+turn. JournalSEPARADO/pendingrecuperamismoID/receivewalletantes
+log; noGate/Partylock ni turn-stateWS. Historial30 Party/turnos/regalos, fecha
+original yexactoldreceipt fuerahistorial. PresenceserialawaitACK+receiveantes
+claim/guardsreales; timeouttrasGRANTEDdurable no dejaerrornextturn. 53puro/
+57wallet12Party7cuentas/TS/build/audit184 PASS; ChromeGift6+ShopCOMPLETO PASS
+exit0/sinJSerrors/cleanup. Móvil375/history30/ACKperdido/reload/compraCenter.
+Nest→React2.27, verPunto.
+NoMySQL/env/seed/reset/borrados/commit/push/deploy; producción no verificada.
+
 Etapa vigente2026-12-04 React2.26: NUEVO registro simpleTurnos autorizado.
 Navbar derecha accordion sólo jugador, 7checkboxes multi/ningunaexclusiva,
 terminar exige selección→log+contador+1/draftlimpio. Clave local SEPARADA

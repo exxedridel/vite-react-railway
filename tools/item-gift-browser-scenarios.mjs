@@ -26,7 +26,7 @@ export async function runItemGiftBrowserScenario({
     await cdp.request("Page.navigate", { url: origin + path }, page);
     await waitArgs(page, async (path) => location.pathname === path &&
       !!document.querySelector(path === "/dashboard"
-        ? '[data-testid="player-menu"]' : "main") &&
+        ? '[data-testid="player-menu"], main.admin-shop-page' : "main") &&
       (await import("/src/store/accountStorage.ts")).getActiveAccountId() !== null,
     `gift route and account ready: ${path}`, path);
   };

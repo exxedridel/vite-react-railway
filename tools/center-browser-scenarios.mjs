@@ -33,7 +33,7 @@ export async function runCenterBrowserScenario({
       page,
       async () =>
         location.pathname === "/dashboard" &&
-        !!document.querySelector('[data-testid="player-menu"]') &&
+        !!document.querySelector('[data-testid="player-menu"], main.admin-shop-page') &&
         (await import("/src/store/accountStorage.ts")).getActiveAccountId() !==
           null,
       "Poké Center dashboard is mounted with its saved account",

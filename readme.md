@@ -4,7 +4,41 @@ Frontend del juego con React, TypeScript y Vite. `mysql-restapi` autentica y
 administra usuarios; `nest-mongo-pokedex` comunica jugadores y conserva las
 batallas PvP, las carteras y los recibos del Poké Mart. El motor de combate se
 ejecuta en el panel administrador y, para encuentros individuales, en el frontend
-del jugador. Versión de la aplicación: **2.26.0**.
+del jugador. Versión de la aplicación: **2.27.0**.
+
+## Regalo de casilla
+
+El icono de regalo de la navbar del jugador, junto al selector de tema, abre un
+diálogo con una Poké Ball sin color. **Confirmar y recibir regalo** confirma
+manualmente que el jugador está en una casilla de regalo. Se entrega una unidad
+y se permite **un regalo por turno registrado**. Cancelar antes de confirmar
+no tira el dado ni entrega objetos. Se muestra el resultado y el objeto en Bag.
+
+La tirada tiene veinte resultados, numerados del **0 al 19**, con esta tabla:
+
+| Resultado | Objeto |
+| --- | --- |
+| 0–6 | Poké Ball |
+| 7–10 | Great Ball |
+| 11–13 | Ultra Ball |
+| 14–15 | Max Ether |
+| 16–17 | Max Elixir |
+| 18–19 | Full Restore |
+
+Nest realiza y guarda la tirada junto con el incremento del inventario central,
+sin gastar Pokedollars. La cuenta, generación de partida y número de turno
+identifican el regalo: doble clic, recarga o varios navegadores recuperan el
+mismo resultado. La confirmación se guarda localmente antes de pedir el regalo;
+si falla la conexión, se recupera esa solicitud. El juego no se bloquea con una
+pantalla de espera. Los regalos nuevos requieren conexión, servidor compatible,
+estar fuera de combate y no tener otra operación pendiente.
+
+El regalo se registra una sola vez en el historial. Desde2.27 el historial
+conserva las **30 últimas acciones**, combinando actividades, turnos y regalos.
+El contador de turnos permanece local e independiente de Party; este endpoint
+sólo autoriza la entrega correspondiente al número de turno confirmado.
+Actualizar **Nest primero y React después**; no requiere MySQL, variables,
+seed ni reiniciar partidas. Ver [ITEM_GIFTS_PROTOCOL.md](../ITEM_GIFTS_PROTOCOL.md).
 
 ## Registro de turnos del jugador
 
@@ -16,9 +50,9 @@ se registran todas las opciones en el historial de actividad, se limpia la
 selección y el contador aumenta una vez. Las casillas sólo registran acciones;
 no crean encuentros, entregan objetos ni efectúan compras o curaciones.
 
-Contador, selección pendiente y últimos 20 resultados se guardan por cuenta en
+Contador, selección pendiente y últimos 30 resultados se guardan por cuenta en
 este navegador y sobreviven a recargar o cerrar sesión. El historial combina
-estos resultados con las otras actividades y muestra las últimas 20 entradas.
+estos resultados con las otras actividades y muestra las últimas 30 entradas.
 Reiniciar la partida mediante el flujo confirmado vuelve a Turno 1 y limpia la
 selección, conservando el historial. Cancelar el reinicio no modifica los turnos.
 
@@ -32,7 +66,9 @@ local y un bloqueo propio, independiente de compras o batallas.
 
 Es una implementación nueva y simple, sin restaurar los flotantes ni cambios
 de Party de las versiones retiradas 2.25/2.25.1. Requiere desplegar únicamente
-React y recargar los frontends; no necesita cambios Nest, MySQL ni variables.
+React y recargar los frontends; no necesita cambios Nest, MySQL ni variables
+para registrar turnos. La actualización de regalos de2.27 sí requiere Nest
+antes de React, como se indica en la sección anterior.
 Validación: `npm run test:game-turns` y `npm run test:game-turns:browser`.
 
 ## Recompensas automáticas de combate

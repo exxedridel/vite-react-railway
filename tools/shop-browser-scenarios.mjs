@@ -141,8 +141,12 @@ export async function runShopBrowserScenario({
       "reset confirmation explains the starting Pokedollars and six Poké Balls",
     );
   };
-  const confirmResetTwice = async () =>
-    evalArgs(playerA, () => {
+  const confirmResetTwice = async () => {
+    await waitArgs(playerA, () => {
+      const button = document.querySelector('[data-testid="confirm-restart-game"]');
+      return button && !button.disabled;
+    }, "reset confirmation is enabled after account synchronization");
+    return evalArgs(playerA, () => {
       const button = document.querySelector(
         '[data-testid="confirm-restart-game"]',
       );
@@ -151,6 +155,7 @@ export async function runShopBrowserScenario({
       button.click();
       button.click();
     });
+  };
   const waitResetSaved = async (label) =>
     waitArgs(
       playerA,

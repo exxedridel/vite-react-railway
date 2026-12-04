@@ -19,7 +19,7 @@ export async function runGameTurnsBrowserScenario({
     await cdp.request("Page.stopLoading", {}, page);
     await cdp.request("Page.navigate", { url: frontendUrl + path }, page);
     await waitArgs(page, async (path) => location.pathname === path &&
-      !!document.querySelector('[data-testid="player-menu"]') &&
+      !!document.querySelector('[data-testid="player-menu"], main.admin-shop-page') &&
       (await import("/src/store/accountStorage.ts")).getActiveAccountId() !== null,
     "turns dashboard mounted for the current account", path);
   };

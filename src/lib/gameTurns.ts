@@ -67,7 +67,7 @@ function validState(value: unknown, userId: number): value is GameTurnsState {
     !validActions(value.draft) ||
     (value.rewardEpoch !== undefined && !integer(value.rewardEpoch)) ||
     !Array.isArray(value.history) ||
-    value.history.length > 20
+    value.history.length > 30
   )
     return false;
   const ids = new Set<string>();
@@ -241,7 +241,7 @@ export function completeGameTurn(
         ...current,
         turn: current.turn + 1,
         draft: [],
-        history: [entry, ...current.history].slice(0, 20),
+        history: [entry, ...current.history].slice(0, 30),
       }),
       completed: true,
     };
@@ -266,5 +266,5 @@ export function mergeGameTurnHistory(
   }));
   return [...turnEntries, ...partyHistory]
     .sort((a, b) => Date.parse(b.occurredAt) - Date.parse(a.occurredAt))
-    .slice(0, 20);
+    .slice(0, 30);
 }

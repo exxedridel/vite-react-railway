@@ -330,7 +330,7 @@ export default function DropdownUser() {
               tus medallas. El saldo se actualizará también en la Tienda.
               Necesitas conexión para confirmar el reinicio. Podrás elegir un
               nuevo Pokémon inicial. Esta acción no
-              se puede deshacer. El historial de las últimas 20 acciones se
+              se puede deshacer. El historial de las últimas 30 acciones se
               conserva y registrará este reinicio.
             </DialogDescription>
           </DialogHeader>

@@ -1758,7 +1758,7 @@ export default function partyReducer(
       activityHistory: [
         ...entries.reverse(),
         ...(before.activityHistory ?? []),
-      ].slice(0, 20),
+      ].slice(0, 30),
     };
   }
   const draft = describePartyActivity(action.type, before, next);
@@ -1773,6 +1773,6 @@ export default function partyReducer(
   return {
     ...next,
     activitySequence: sequence,
-    activityHistory: [entry, ...(before.activityHistory ?? [])].slice(0, 20),
+    activityHistory: [entry, ...(before.activityHistory ?? [])].slice(0, 30),
   };
 }

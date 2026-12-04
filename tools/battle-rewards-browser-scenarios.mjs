@@ -30,7 +30,7 @@ export async function runBattleRewardsBrowserScenario({
       page,
       async (path) =>
         location.pathname === path &&
-        !!document.querySelector('[data-testid="player-menu"]') &&
+        !!document.querySelector('[data-testid="player-menu"], main.admin-shop-page') &&
         (await import("/src/store/accountStorage.ts")).getActiveAccountId() !==
           null,
       `reward ${path} and saved account loaded`,

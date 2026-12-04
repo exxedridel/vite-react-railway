@@ -18,6 +18,7 @@ import { store, transactPvpParty } from "@/store/store";
 import { commitLocalItemUse } from "@/lib/localItemUse";
 import { pendingLocalItemOperations } from "@/lib/shop/localItems";
 import { acknowledgePokemonReleases, commitPokemonRelease } from "@/lib/shop/pokemonRelease";
+import { matchingItemSquareReward, validItemSquareGiftIntent, validItemSquareReward } from "@/lib/shop/itemSquareGifts";
 import {
   matchingLocalReward,
   validCombatReward,
@@ -76,6 +77,8 @@ import type {
   CaptureQuote,
   CaptureSettings,
   GiftPrepare,
+  ItemSquareGiftIntent,
+  ItemSquareReward,
 } from "@/lib/shop/types";
 
 type ShopContextValue = {
@@ -85,6 +88,9 @@ type ShopContextValue = {
   synced: boolean;
   players: ShopPlayer[];
   wallet: Wallet | null;
+  itemSquareRewardsVersion?: 1;
+  itemSquareRewards: ItemSquareReward[];
+  claimItemSquareGift: (intent: ItemSquareGiftIntent) => Promise<ItemSquareReward>;
   purchases: ShopPurchase[];
   catalog: ShopCatalog | null;
   adjustments: BalanceAdjustment[];
@@ -216,6 +222,10 @@ function validState(value: unknown): value is ShopState {
   if (!value || typeof value !== "object") return false;
   const state = value as ShopState;
   return (
+    (state.itemSquareRewardsVersion === undefined || state.itemSquareRewardsVersion === 1) &&
+    (!state.itemSquareReward || validItemSquareReward(state.itemSquareReward)) &&
+    (!state.itemSquareRewards || (Array.isArray(state.itemSquareRewards) &&
+      state.itemSquareRewards.every(validItemSquareReward))) &&
     (state.resetStarterItemsVersion === undefined || state.resetStarterItemsVersion === 1) &&
     (state.releaseRewardsVersion === undefined || state.releaseRewardsVersion === 1 || state.releaseRewardsVersion === 2) &&
     (!state.centerPreview || validCenterPreview(state.centerPreview)) &&
@@ -284,6 +294,8 @@ export default function ShopProvider({
   const [synced, setSynced] = useState(false);
   const [players, setPlayers] = useState<ShopPlayer[]>([]);
   const [wallet, setWallet] = useState<Wallet | null>(null);
+  const [itemSquareRewardsVersion, setItemSquareRewardsVersion] = useState<1>();
+  const [itemSquareRewards, setItemSquareRewards] = useState<ItemSquareReward[]>([]);
   const [purchases, setPurchases] = useState<ShopPurchase[]>([]);
   const [catalog, setCatalog] = useState<ShopCatalog | null>(null);
   const catalogRef = useRef<ShopCatalog | null>(null);
@@ -323,6 +335,10 @@ export default function ShopProvider({
     throw new Error("Inicia sesión para liberar un Pokémon.");
   });
   const releasePokemon = useCallback((captureId: string) => releasePokemonRef.current(captureId), []);
+  const claimItemSquareGiftRef = useRef<(intent: ItemSquareGiftIntent) => Promise<ItemSquareReward>>(async () => {
+    throw new Error("Conecta tu cuenta para recibir el regalo.");
+  });
+  const claimItemSquareGift = useCallback((intent: ItemSquareGiftIntent) => claimItemSquareGiftRef.current(intent), []);
   const recoverItemUseRef = useRef<() => Promise<void>>(async () => {});
   const useItemRef = useRef<
     (
@@ -498,6 +514,8 @@ export default function ShopProvider({
     setSynced(false);
     setPlayers([]);
     setWallet(null);
+    setItemSquareRewardsVersion(undefined);
+    setItemSquareRewards([]);
     setPurchases([]);
     setCatalog(null);
     catalogRef.current = null;
@@ -560,6 +578,8 @@ export default function ShopProvider({
     let latestResets: GameReset[] = [];
     let resetStarterItemsVersion: 1 | undefined;
     let releaseRewardsVersion: 1 | 2 | undefined;
+    let itemSquareRewardsVersion: 1 | undefined;
+    let latestItemSquareRewards: ItemSquareReward[] = [];
     let resetRecovery: Promise<void> | null = null;
     let resetStarting = false;
     let latestUses: ItemUse[] = [];
@@ -567,60 +587,69 @@ export default function ShopProvider({
     let itemStarting = false;
     let presenceTimer: number | undefined;
     let presenceKey = "";
+    let presenceReports: Promise<void> = Promise.resolve();
     const current = () =>
       generation.current === run &&
       socketRef.current === socket &&
       ownerRef.current?.id === actor.id &&
       token() === capturedToken;
-    const reportPresence = () => {
-      if (!current() || !socket.connected || actor.role !== "player") return;
-      const party = store.getState().party;
-      const localBattle = localBattleActive(party);
-      const ready =
-        applied &&
-        !localBattle &&
-        !party.shopLock &&
-        !party.resetLock &&
-        !party.itemUseLock &&
-        !party.centerLock &&
-        !party.captureAttempt &&
-        !pendingLocalItemOperations(party).length &&
-        !party.localRewardOutbox?.length &&
-        !party.pokemonReleaseOutbox?.length &&
-        !latestResets.some((reset) => reset.status === "pending") &&
-        !latestUses.some((use) => use.status === "pending") &&
-        !latestAdjustments.some((entry) => entry.status === "pending") &&
-        !latestPurchases.some(
-          (entry) => entry.kind === "gift" && entry.status === "pending",
-        ) &&
-        !latestCenterHeals.some((entry) => entry.status === "pending");
-      const pendingConsumption = !!pendingLocalItemOperations(party).length;
-      const next = JSON.stringify([ready, localBattle, pendingConsumption]);
-      if (next === presenceKey) return;
-      presenceKey = next;
-      void emit("shop:presence", {
-        ready,
-        localBattle,
-        supportsBalanceAdjustments: true,
-        supportsCenterHealing: true,
-        supportsItemGifts: true,
-        supportsBackgroundItemUses: true,
-        pendingConsumption,
-      })
-        .then((response) => {
+    const reportPresence = (force = false): Promise<void> => {
+      // Serialize reports through their ACK and reconciliation. An earlier
+      // ready=false report cannot arrive after a forced fresh report.
+      const operation = presenceReports.catch(() => {}).then(async () => {
+        if (!current() || !socket.connected || actor.role !== "player") return;
+        const party = store.getState().party;
+        const localBattle = localBattleActive(party);
+        const ready =
+          applied &&
+          !localBattle &&
+          !party.shopLock &&
+          !party.resetLock &&
+          !party.itemUseLock &&
+          !party.centerLock &&
+          !party.captureAttempt &&
+          !pendingLocalItemOperations(party).length &&
+          !party.localRewardOutbox?.length &&
+          !party.pokemonReleaseOutbox?.length &&
+          !latestResets.some((reset) => reset.status === "pending") &&
+          !latestUses.some((use) => use.status === "pending") &&
+          !latestAdjustments.some((entry) => entry.status === "pending") &&
+          !latestPurchases.some(
+            (entry) => entry.kind === "gift" && entry.status === "pending",
+          ) &&
+          !latestCenterHeals.some((entry) => entry.status === "pending");
+        const pendingConsumption = !!pendingLocalItemOperations(party).length;
+        const next = JSON.stringify([ready, localBattle, pendingConsumption]);
+        if (!force && next === presenceKey) return;
+        presenceKey = next;
+        try {
+          const response = await emit("shop:presence", {
+            ready, localBattle,
+            supportsBalanceAdjustments: true,
+            supportsCenterHealing: true,
+            supportsItemGifts: true,
+            supportsBackgroundItemUses: true,
+            pendingConsumption,
+          });
           consumptionPresenceReported = true;
           void flushConsumption().catch(() => {});
           void flushRewards().catch(() => {});
-          return receive(response);
-        })
-        .catch((reason) => {
+          await receive(response);
+        } catch (reason) {
           presenceKey = "";
           if (current()) setError(message(reason));
-        });
+          throw reason;
+        }
+      });
+      presenceReports = operation.catch(() => {});
+      return operation;
     };
     const schedulePresence = () => {
       if (presenceTimer !== undefined) window.clearTimeout(presenceTimer);
-      presenceTimer = window.setTimeout(reportPresence, 50);
+      presenceTimer = window.setTimeout(() => {
+        presenceTimer = undefined;
+        void reportPresence().catch(() => {});
+      }, 50);
     };
     async function reconcile(
       next: ShopState,
@@ -1067,6 +1096,17 @@ export default function ShopProvider({
       );
       if (!current()) return;
       applied = true;
+      if (next.itemSquareRewards || next.itemSquareReward) {
+        const merged = new Map(latestItemSquareRewards.map((entry) => [entry.rewardId, entry]));
+        for (const entry of [...(next.itemSquareRewards ?? []), ...(next.itemSquareReward ? [next.itemSquareReward] : [])]) {
+          if (entry.userId !== actor.id)
+            throw new Error("El regalo recibido pertenece a otra cuenta.");
+          if (entry.walletRevision <= (store.getState().party.bag?.walletRevision ?? -1))
+            merged.set(entry.rewardId, merged.get(entry.rewardId) ?? entry);
+        }
+        latestItemSquareRewards = [...merged.values()].sort((a, b) => b.walletRevision - a.walletRevision).slice(0, 30);
+        setItemSquareRewards(latestItemSquareRewards);
+      }
       setWallet(latestWallet);
       setSynced(true);
       setError("");
@@ -1111,6 +1151,10 @@ export default function ShopProvider({
         return Promise.resolve();
       }
       if (next.resetStarterItemsVersion === 1) resetStarterItemsVersion = 1;
+      if (next.itemSquareRewardsVersion === 1) {
+        itemSquareRewardsVersion = 1;
+        setItemSquareRewardsVersion(1);
+      }
       if ((next.releaseRewardsVersion === 1 || next.releaseRewardsVersion === 2) && next.releaseRewardsVersion >= (releaseRewardsVersion ?? 0))
         releaseRewardsVersion = next.releaseRewardsVersion;
       const operation = reconciliation
@@ -1145,6 +1189,32 @@ export default function ShopProvider({
       return operation;
     }
     queueState.current = receive;
+    claimItemSquareGiftRef.current = async (intent) => {
+      if (!current() || actor.role !== "player" || !socket.connected || !applied)
+        throw new Error("Conecta y sincroniza tu Bag antes de recibir el regalo.");
+      if (itemSquareRewardsVersion !== 1)
+        throw new Error("El servidor necesita actualizarse para entregar regalos de casilla.");
+      if (!validItemSquareGiftIntent(intent)) throw new Error("La solicitud de regalo no es válida.");
+      // Synced local state can precede the debounced presence update at Nest.
+      // Publish the latest real guards and await its ACK before a first claim;
+      // a receipt replay is still accepted by Nest even when ready is false.
+      await reportPresence(true);
+      if (!current() || !socket.connected || !applied)
+        throw new Error("Conecta y sincroniza tu Bag antes de recibir el regalo.");
+      if (itemSquareRewardsVersion !== 1)
+        throw new Error("El servidor necesita actualizarse para entregar regalos de casilla.");
+      const response = await emit("shop:item-gift-claim", intent);
+      await receive(response);
+      if (!current()) throw new Error("La cuenta cambió al recibir el regalo.");
+      const receipt = response.itemSquareReward ?? response.itemSquareRewards?.find((entry) =>
+        matchingItemSquareReward(intent, entry, actor.id));
+      if (!receipt || !matchingItemSquareReward(intent, receipt, actor.id))
+        throw new Error("El servidor no confirmó el regalo de este turno.");
+      const bag = store.getState().party.bag;
+      if (bag?.walletUserId !== actor.id || (bag.walletRevision ?? -1) < receipt.walletRevision)
+        throw new Error("Falta guardar la Bag del regalo. Reintenta para recuperar el mismo resultado.");
+      return receipt;
+    };
     let consumptionFlush: Promise<void> | null = null;
     let consumptionTimer: number | undefined;
     function flushConsumption(): Promise<void> {
@@ -1864,6 +1934,8 @@ export default function ShopProvider({
       applied = false;
       resetStarterItemsVersion = undefined;
       releaseRewardsVersion = undefined;
+      itemSquareRewardsVersion = undefined;
+      setItemSquareRewardsVersion(undefined);
       consumptionPresenceReported = false;
       setConnected(true);
       setSynced(false);
@@ -1936,6 +2008,7 @@ export default function ShopProvider({
           throw new Error("Inicia sesión para reiniciar la partida.");
         };
         releasePokemonRef.current = async () => { throw new Error("Inicia sesión para liberar un Pokémon."); };
+        claimItemSquareGiftRef.current = async () => { throw new Error("Conecta tu cuenta para recibir el regalo."); };
         recoverItemUseRef.current = async () => {};
         recoverCenterRef.current = async () => {};
         recoverGiftRef.current = async () => {};
@@ -2211,6 +2284,9 @@ export default function ShopProvider({
         synced,
         players,
         wallet,
+        itemSquareRewardsVersion,
+        itemSquareRewards,
+        claimItemSquareGift,
         purchases,
         catalog,
         adjustments,

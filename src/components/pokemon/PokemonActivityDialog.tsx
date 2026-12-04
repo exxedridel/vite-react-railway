@@ -5,6 +5,7 @@ import { useAppSelector } from "@/store/hooks";
 import { formatActivityDate } from "@/lib/activityTime";
 import { useGameTurns } from "@/hooks/useGameTurns";
 import { mergeGameTurnHistory } from "@/lib/gameTurns";
+import { useItemSquareGiftHistory } from "@/hooks/useItemSquareGift";
 import { BattleResultView } from "@/components/pokemon/PokemonMoveExecutionDialog";
 import { Button } from "@/components/ui/button";
 import {
@@ -28,7 +29,11 @@ export default function PokemonActivityDialog({
 }: Props) {
   const history = useAppSelector((state) => state.party.activityHistory);
   const turns = useGameTurns();
-  const entries = mergeGameTurnHistory(history ?? [], turns.state);
+  const gifts = useItemSquareGiftHistory();
+  const entries = mergeGameTurnHistory(
+    [...(history ?? []), ...gifts],
+    turns.state,
+  );
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogPrimitive.Portal>
@@ -54,7 +59,7 @@ export default function PokemonActivityDialog({
               <History className="h-5 w-5 text-brand" /> Historial de actividad
             </DialogTitle>
             <DialogDescription>
-              Últimas {entries.length} de 20 acciones · Más recientes primero.
+              Últimas {entries.length} de 30 acciones · Más recientes primero.
               <span className="block">
                 Fecha y hora local de León, Guanajuato.
               </span>
@@ -70,9 +75,11 @@ export default function PokemonActivityDialog({
                   >
                     <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-muted-foreground">
                       <span className="tabular-nums">
-                        {entry.kind === "turn"
-                          ? `Turno ${entry.sequence}`
-                          : `Acción #${entry.sequence}`}
+                        {entry.kind === "item-gift"
+                          ? `Regalo · Turno ${entry.sequence}`
+                          : entry.kind === "turn"
+                            ? `Turno ${entry.sequence}`
+                            : `Acción #${entry.sequence}`}
                       </span>
                       <time
                         dateTime={entry.occurredAt}

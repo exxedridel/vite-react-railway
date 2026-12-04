@@ -230,7 +230,36 @@ export type GiftPrepare = {
   itemId: ShopItemId;
   quantity: number;
 };
+export const ITEM_SQUARE_ITEM_IDS = [
+  "poke-ball",
+  "great-ball",
+  "ultra-ball",
+  "max-ether",
+  "max-elixir",
+  "full-restore",
+] as const;
+export type ItemSquareItemId = (typeof ITEM_SQUARE_ITEM_IDS)[number];
+export type ItemSquareGiftIntent = {
+  requestId: string;
+  clientId: string;
+  epoch: number;
+  turn: number;
+};
+export type ItemSquareReward = ItemSquareGiftIntent & {
+  occurredAt?: string;
+  rewardId: string;
+  userId: number;
+  roll?: number;
+  itemId?: ItemSquareItemId;
+  quantity: 0 | 1;
+  walletRevision: number;
+  status: "granted" | "rejected";
+  reason?: "STALE_GAME";
+};
 export type ShopState = {
+  itemSquareRewardsVersion?: 1;
+  itemSquareRewards?: ItemSquareReward[];
+  itemSquareReward?: ItemSquareReward;
   releaseRewardsVersion?: 1 | 2;
   resetStarterItemsVersion?: 1;
   rewards?: import("./combatRewards").CombatReward[];

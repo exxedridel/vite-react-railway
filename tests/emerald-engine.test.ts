@@ -666,7 +666,7 @@ test("highlights show status, multihit, substitute, healing and residuals withou
     ),
   );
 });
-test("summary is not eligible on selection, is eligible after resolution, and history keeps newest 20", () => {
+test("summary is not eligible on selection, is eligible after resolution, and history keeps newest 30", () => {
   let state: PartyState = {
     ...reducer(undefined, { type: "init" }),
     ...fixture([150], [150]),
@@ -692,11 +692,11 @@ test("summary is not eligible on selection, is eligible after resolution, and hi
   );
   assert.equal(state.lastEmeraldBatch?.completed, true);
   assert.equal(state.lastEmeraldBatch?.results.length, 2);
-  for (let i = 0; i < 25; i++) state = reducer(state, resetGame());
-  assert.equal(state.activityHistory?.length, 20);
+  for (let i = 0; i < 35; i++) state = reducer(state, resetGame());
+  assert.equal(state.activityHistory?.length, 30);
   assert.equal(state.activityHistory?.[0].sequence, state.activitySequence);
   assert.equal(
-    state.activityHistory?.[19].sequence,
-    state.activitySequence! - 19,
+    state.activityHistory?.[29].sequence,
+    state.activitySequence! - 29,
   );
 });

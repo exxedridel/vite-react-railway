@@ -209,16 +209,16 @@ test("unreadable or corrupt records are preserved and never reset silently", asy
   assert.equal(written.length, 0);
 });
 
-test("last20 turn results merge chronologically into activity without mutating Party history", async () => {
+test("last30 turn results merge chronologically into activity without mutating Party history", async () => {
   let state = await loadGameTurns(2, 0);
-  for (let number = 1; number <= 23; number++) {
+  for (let number = 1; number <= 33; number++) {
     state = await toggleGameTurnAction(2, state, "none", 0);
     state = (await completeGameTurn(2, state, 0)).state;
   }
-  assert.equal(state.turn, 24);
-  assert.equal(state.history.length, 20);
-  assert.equal(state.history[0].number, 23);
-  assert.equal(state.history[19].number, 4);
+  assert.equal(state.turn, 34);
+  assert.equal(state.history.length, 30);
+  assert.equal(state.history[0].number, 33);
+  assert.equal(state.history[29].number, 4);
   const partyEntries: ActivityEntry[] = [
     {
       id: "existing",
@@ -231,11 +231,28 @@ test("last20 turn results merge chronologically into activity without mutating P
   ];
   const original = JSON.stringify(partyEntries);
   const merged = mergeGameTurnHistory(partyEntries, state);
-  assert.equal(merged.length, 20);
+  assert.equal(merged.length, 30);
   assert.equal(merged[0].id, "existing");
   assert.equal(merged[1].kind, "turn");
-  assert.equal(merged[1].title, "Turno 23 terminado");
+  assert.equal(merged[1].title, "Turno 33 terminado");
   assert.deepEqual(merged[1].details, ["Ninguna acción"]);
   assert.equal(JSON.stringify(partyEntries), original);
   assert.equal(partyEntries[0].sequence, 91);
+});
+
+test("old twenty-entry turn journals load without rewriting and grow up to thirty", async () => {
+  let state = await loadGameTurns(2, 0);
+  for (let number = 1; number <= 20; number++) {
+    state = await toggleGameTurnAction(2, state, "none", 0);
+    state = (await completeGameTurn(2, state, 0)).state;
+  }
+  const legacyRaw = data.get(gameTurnsStorageKey(2));
+  const writesBeforeLoad = written.length;
+  assert.deepEqual(await loadGameTurns(2, 0), state);
+  assert.equal(data.get(gameTurnsStorageKey(2)), legacyRaw);
+  assert.equal(written.length, writesBeforeLoad);
+  state = await toggleGameTurnAction(2, state, "item", 0);
+  state = (await completeGameTurn(2, state, 0)).state;
+  assert.equal(state.history.length, 21);
+  assert.equal(state.history[20].number, 1);
 });

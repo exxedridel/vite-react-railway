@@ -22,6 +22,7 @@ import { runNewItemsBrowserScenario } from "./new-items-browser-scenarios.mjs";
 import { runPokemonReleaseBrowserScenario } from "./pokemon-release-browser-scenarios.mjs";
 import { runExpShareBrowserScenario } from "./exp-share-browser-scenarios.mjs";
 import { runGameTurnsBrowserScenario } from "./game-turns-browser-scenarios.mjs";
+import { runItemSquareGiftsBrowserScenario } from "./item-square-gifts-browser-scenarios.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const nestRoot = resolve(root, "../nest-mongo-pokedex");
@@ -344,7 +345,7 @@ async function openAccount(email, frontendUrl) {
   );
   await cdp.waitFor(
     sessionId,
-    `location.pathname === "/dashboard" && !!document.querySelector('[data-testid="player-menu"]')`,
+    `location.pathname === "/dashboard" && !!document.querySelector('[data-testid="player-menu"], main.admin-shop-page')`,
     "authenticated dashboard",
     45000,
   );
@@ -862,7 +863,13 @@ try {
   const admin = await openAccount(ADMIN_EMAIL, frontendUrl);
   const playerA = await openAccount(PLAYER_EMAIL, frontendUrl);
   const playerB = await openAccount(OTHER_EMAIL, frontendUrl);
-  if (process.argv.includes("--game-turns-only")) {
+  if (process.argv.includes("--item-square-gifts-only")) {
+    await runItemSquareGiftsBrowserScenario({
+      admin, playerA, playerB, cdp, evalArgs, waitArgs, clickButton,
+      seedPvpTeam, partyState, frontendUrl, shopRepository,
+      shopService: app.get(ShopService), shopGateway: app.get(ShopGateway),
+    });
+  } else if (process.argv.includes("--game-turns-only")) {
     await runGameTurnsBrowserScenario({
       admin, playerA, playerB, cdp, evalArgs, waitArgs, field, clickButton,
       seedPvpTeam, partyState, frontendUrl, shopRepository,

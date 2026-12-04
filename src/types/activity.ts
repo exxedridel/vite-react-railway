@@ -16,6 +16,7 @@ export type ActivityKind =
   | "status"
   | "opponent"
   | "turn"
+  | "item-gift"
   | "reset";
 
 export type ActivityEntry = {

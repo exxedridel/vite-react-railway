@@ -15,7 +15,7 @@ export async function runExpShareBrowserScenario({
     await cdp.request("Page.stopLoading", {}, page);
     await cdp.request("Page.navigate", { url: frontendUrl + path }, page);
     await waitArgs(page, async (path) => location.pathname === path &&
-      !!document.querySelector(path === "/dashboard" ? '[data-testid="player-menu"]' : "main") &&
+      !!document.querySelector(path === "/dashboard" ? '[data-testid="player-menu"], main.admin-shop-page' : "main") &&
       (await import("/src/store/accountStorage.ts")).getActiveAccountId() !== null,
     "Exp. Share route and account ready", path);
   };

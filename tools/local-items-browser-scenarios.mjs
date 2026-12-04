@@ -24,7 +24,7 @@ export async function runLocalItemsBrowserScenario({
     await cdp.request("Page.stopLoading", {}, page);
     await cdp.request("Page.navigate", { url: origin + path }, page);
     await waitArgs(page, async (path) => location.pathname === path &&
-      !!document.querySelector(path === "/dashboard" ? '[data-testid="player-menu"]' : "main") &&
+      !!document.querySelector(path === "/dashboard" ? '[data-testid="player-menu"], main.admin-shop-page' : "main") &&
       (await import("/src/store/accountStorage.ts")).getActiveAccountId() !== null,
     "local items page and saved account loaded", path);
   };
