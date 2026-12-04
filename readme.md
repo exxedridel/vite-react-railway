@@ -4,7 +4,36 @@ Frontend del juego con React, TypeScript y Vite. `mysql-restapi` autentica y
 administra usuarios; `nest-mongo-pokedex` comunica jugadores y conserva las
 batallas PvP, las carteras y los recibos del Poké Mart. El motor de combate se
 ejecuta en el panel administrador y, para encuentros individuales, en el frontend
-del jugador. Versión de la aplicación: **2.24.0**.
+del jugador. Versión de la aplicación: **2.26.0**.
+
+## Registro de turnos del jugador
+
+El accordion **Turno X**, al extremo derecho de la navbar del jugador, empieza
+en 1. Permite marcar varias acciones realizadas: Encuentro salvaje, Encuentro
+trainer, Obtuve item, Gym lider, Poke Center o Poke Shop. **Ninguna acción** es
+exclusiva. Se requiere al menos una selección para **Terminar turno**; al guardar,
+se registran todas las opciones en el historial de actividad, se limpia la
+selección y el contador aumenta una vez. Las casillas sólo registran acciones;
+no crean encuentros, entregan objetos ni efectúan compras o curaciones.
+
+Contador, selección pendiente y últimos 20 resultados se guardan por cuenta en
+este navegador y sobreviven a recargar o cerrar sesión. El historial combina
+estos resultados con las otras actividades y muestra las últimas 20 entradas.
+Reiniciar la partida mediante el flujo confirmado vuelve a Turno 1 y limpia la
+selección, conservando el historial. Cancelar el reinicio no modifica los turnos.
+
+El registro usa una clave local separada (`pokemon-player-turns:v1:user:<id>`),
+sin escribir Party, su revisión, snapshots ni planes pendientes. Sólo observa
+la generación de partida (`bag.rewardEpoch`) para reconocer un reinicio;
+adopta la primera sincronización sin borrar progreso y rechaza retrocesos.
+No envía eventos WebSocket ni sincroniza turnos entre dispositivos. Otras
+pestañas del mismo navegador comparten el registro mediante almacenamiento
+local y un bloqueo propio, independiente de compras o batallas.
+
+Es una implementación nueva y simple, sin restaurar los flotantes ni cambios
+de Party de las versiones retiradas 2.25/2.25.1. Requiere desplegar únicamente
+React y recargar los frontends; no necesita cambios Nest, MySQL ni variables.
+Validación: `npm run test:game-turns` y `npm run test:game-turns:browser`.
 
 ## Recompensas automáticas de combate
 

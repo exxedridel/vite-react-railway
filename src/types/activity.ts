@@ -15,6 +15,7 @@ export type ActivityKind =
   | "stages"
   | "status"
   | "opponent"
+  | "turn"
   | "reset";
 
 export type ActivityEntry = {

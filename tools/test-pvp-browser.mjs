@@ -21,6 +21,7 @@ import { runTrainerPenaltiesBrowserScenario } from "./trainer-penalties-browser-
 import { runNewItemsBrowserScenario } from "./new-items-browser-scenarios.mjs";
 import { runPokemonReleaseBrowserScenario } from "./pokemon-release-browser-scenarios.mjs";
 import { runExpShareBrowserScenario } from "./exp-share-browser-scenarios.mjs";
+import { runGameTurnsBrowserScenario } from "./game-turns-browser-scenarios.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const nestRoot = resolve(root, "../nest-mongo-pokedex");
@@ -861,7 +862,14 @@ try {
   const admin = await openAccount(ADMIN_EMAIL, frontendUrl);
   const playerA = await openAccount(PLAYER_EMAIL, frontendUrl);
   const playerB = await openAccount(OTHER_EMAIL, frontendUrl);
-  if (process.argv.includes("--exp-share-only")) {
+  if (process.argv.includes("--game-turns-only")) {
+    await runGameTurnsBrowserScenario({
+      admin, playerA, playerB, cdp, evalArgs, waitArgs, field, clickButton,
+      seedPvpTeam, partyState, frontendUrl, shopRepository,
+      shopService: app.get(ShopService), shopGateway: app.get(ShopGateway),
+      credentials: { player: PLAYER_EMAIL, other: OTHER_EMAIL, password: TEST_PASSWORD },
+    });
+  } else if (process.argv.includes("--exp-share-only")) {
     await runExpShareBrowserScenario({
       admin, playerA, playerB, cdp, evalArgs, waitArgs, field, clickButton,
       seedPvpTeam, partyState, frontendUrl, shopRepository,

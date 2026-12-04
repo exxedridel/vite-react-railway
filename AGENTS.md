@@ -1,5 +1,23 @@
 # Contexto de la trilogia Pokemon
 
+Etapa vigente2026-12-04 React2.26: NUEVO registro simpleTurnos autorizado.
+Navbar derecha accordion sólo jugador, 7checkboxes multi/ningunaexclusiva,
+terminar exige selección→log+contador+1/draftlimpio. Clave local SEPARADA
+porcuenta pokemon-player-turns:v1:user:id, draft/contador/20logs durables;
+sin Party/pvpRevision/hash/snapshots/WS. Historymerge sólo presentación20.
+rewardEpoch readonly reconoce reset posterior (primersync sólo adopta),
+reset1/cleardraft/conservarhistorial, stale no retroceso. Sin restaurar2.25,
+flotantes/Popover/portales/Centerexceptions. SóloReact2.26 sinNest/MySQL/env/
+reset/migración. QA10turnos57wallet12Party7cuentas/TS/build/audit181 PASS;
+Chrome5 PASS exit0/sinJSexceptions/cleanup (PartyJSONexacto/Centerpreview→
+turnofin→heal/Bagabierto→compra/cuentas/móvil/reload/reset500+6). VerPunto.
+No commit/push/deploy/prodverificada.
+
+Acuerdo vigente2026-12-01: usuario revirtió los dos commits de turnos2.25.0/
+2.25.1 por interferencias frontend/WebSocket. HEAD9c0e134(Exp.Share2.24).
+Turnos retirados y pendientes de nuevas instrucciones: NO restaurar ni
+reimplementar automáticamente. Ver Punto de continuación de PROJECT_MEMORY.
+
 Etapa vigente2026-11-25 React2.24/Nest: exp-share2000permanenteautoBag/noUSABLE/
 noCONSUMABLE/noacumula. TodosotrosParty+1 porKO/captura, autor normal+1/+2,
 KO0/cap100/HPprop/PPstatusintactos, nuevocapturadoexcluido. EventsharedCaptureIds
