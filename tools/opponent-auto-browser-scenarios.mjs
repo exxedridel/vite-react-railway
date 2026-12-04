@@ -17,7 +17,7 @@ export async function runOpponentAutoBrowserScenario({
     await cdp.request("Page.stopLoading", {}, page);
     await cdp.request("Page.navigate", { url: origin + path }, page);
     await waitArgs(page, async (path) => location.pathname === path &&
-      (path !== "/dashboard" || !!document.querySelector('a[href="/mensajes-prueba"]')) &&
+      (path !== "/dashboard" || !!document.querySelector('[data-testid="player-menu"]')) &&
       (await import("/src/store/accountStorage.ts")).getActiveAccountId() !== null,
     `automation ${path} and account ready`, path);
   };

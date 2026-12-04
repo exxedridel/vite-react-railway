@@ -4,6 +4,7 @@ import {
   LogOut,
   User,
   Mail,
+  MessageCircle,
   ChevronDown,
   Pencil,
   Trash2,
@@ -211,6 +212,14 @@ export default function DropdownUser() {
             </div>
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
+          {user && (
+            <DropdownMenuItem asChild>
+              <Link to="/mensajes-prueba">
+                <MessageCircle className="mr-2 h-4 w-4" aria-hidden="true" />
+                <span>Mensajes de prueba</span>
+              </Link>
+            </DropdownMenuItem>
+          )}
           <DropdownMenuItem
             onSelect={() => {
               openingDialogRef.current = false;

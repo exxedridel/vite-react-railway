@@ -43,7 +43,7 @@ export async function runBallCaptureBrowserScenario({
       page,
       async () =>
         location.pathname === "/dashboard" &&
-        !!document.querySelector('a[href="/mensajes-prueba"]') &&
+        !!document.querySelector('[data-testid="player-menu"]') &&
         (await import("/src/store/accountStorage.ts")).getActiveAccountId() !==
           null,
       "capture dashboard and saved account ready",

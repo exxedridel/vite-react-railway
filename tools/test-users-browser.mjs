@@ -317,7 +317,7 @@ async function openAccount(email, frontendUrl) {
   );
   await cdp.waitFor(
     sessionId,
-    `location.pathname === "/dashboard" && !!document.querySelector('a[href="/mensajes-prueba"]')`,
+    `location.pathname === "/dashboard" && !!document.querySelector('[data-testid="player-menu"]')`,
     "authenticated dashboard",
     45000,
   );

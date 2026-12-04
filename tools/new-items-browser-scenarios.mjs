@@ -32,7 +32,7 @@ export async function runNewItemsBrowserScenario({
       ]);
       const party = store.store.getState().party;
       return location.pathname === path &&
-        !!document.querySelector(path === "/dashboard" ? 'a[href="/mensajes-prueba"]' : "main") &&
+        !!document.querySelector(path === "/dashboard" ? '[data-testid="player-menu"]' : "main") &&
         storage.getActiveAccountId() !== null &&
         (!player || (party.bag?.walletUserId === 2 && party.pokemons.length >= 2));
     }, `new items route/account ready: ${path}`, path, page === playerA);

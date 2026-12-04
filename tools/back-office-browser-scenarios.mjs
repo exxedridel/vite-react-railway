@@ -27,7 +27,7 @@ export async function backOfficeBrowserScenario({
       async (expected) =>
         location.pathname === expected &&
         !!document.querySelector(
-          expected === "/dashboard" ? 'a[href="/mensajes-prueba"]' : "main",
+          expected === "/dashboard" ? '[data-testid="player-menu"]' : "main",
         ) &&
         (await import("/src/store/accountStorage.ts")).getActiveAccountId() !==
           null,

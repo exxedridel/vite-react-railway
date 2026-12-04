@@ -20,7 +20,7 @@ export async function runTrainerPenaltiesBrowserScenario({
     await cdp.request("Page.navigate", { url: frontendUrl + path }, page);
     await waitArgs(page, async (path) =>
       location.pathname === path &&
-      !!document.querySelector('a[href="/mensajes-prueba"]') &&
+      !!document.querySelector('[data-testid="player-menu"]') &&
       (await import("/src/store/accountStorage.ts")).getActiveAccountId() !== null,
     `penalty ${path} and account loaded`, path);
   };

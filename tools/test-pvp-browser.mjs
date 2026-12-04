@@ -344,7 +344,7 @@ async function openAccount(email, frontendUrl) {
   );
   await cdp.waitFor(
     sessionId,
-    `location.pathname === "/dashboard" && !!document.querySelector('a[href="/mensajes-prueba"]')`,
+    `location.pathname === "/dashboard" && !!document.querySelector('[data-testid="player-menu"]')`,
     "authenticated dashboard",
     45000,
   );
@@ -1278,7 +1278,7 @@ try {
         session,
         () =>
           !document.querySelector('[data-testid="pvp-party-lock"]') &&
-          !!document.querySelector('a[href="/mensajes-prueba"]'),
+          !!document.querySelector('[data-testid="player-menu"]'),
         "authoritative result applied and party unlocked",
       );
     }
@@ -1338,7 +1338,7 @@ try {
     await cdp.request("Page.reload", {}, playerA);
     await waitArgs(
       playerA,
-      () => !!document.querySelector('a[href="/mensajes-prueba"]'),
+      () => !!document.querySelector('[data-testid="player-menu"]'),
       "released player can reload normally",
     );
     const replayA = await partyState(playerA);
@@ -1544,7 +1544,7 @@ try {
       playerA,
       () =>
         !document.querySelector('[data-testid="pvp-party-lock"]') &&
-        !!document.querySelector('a[href="/mensajes-prueba"]'),
+        !!document.querySelector('[data-testid="player-menu"]'),
       "single player saves and releases Trainer reservation",
     );
     trainerBattle = await pvpRepository.get(trainerBattleId);

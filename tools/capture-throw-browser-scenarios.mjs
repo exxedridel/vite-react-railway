@@ -14,7 +14,7 @@ export async function runCaptureThrowBrowserScenario({
   const route = async () => {
     await cdp.request("Page.stopLoading", {}, playerA);
     await cdp.request("Page.navigate", { url: frontendUrl + "/dashboard" }, playerA);
-    await waitArgs(playerA, async () => !!document.querySelector('a[href="/mensajes-prueba"]') &&
+    await waitArgs(playerA, async () => !!document.querySelector('[data-testid="player-menu"]') &&
       (await import("/src/store/accountStorage.ts")).getActiveAccountId() === 2,
     "capture aiming account and saved party loaded");
   };
